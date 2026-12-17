@@ -136,21 +136,20 @@ class BusLocationService extends ChangeNotifier {
     }
   }
 
-  /// Simulates live driver movement along the route for instant demo/testing.
+  /// Simulates live driver movement along [route] for instant demo/testing.
   void startSimulatedBroadcast({
-    required String busId,
+    required BusRoute route,
     required String driverName,
   }) {
     _gpsSub?.cancel();
     _simTimer?.cancel();
 
-    final route = BusRoutesCatalog.byId(busId);
     var stopIndex = 0;
     var progress = 0.0;
 
     _isBroadcasting = true;
     _isSimulated = true;
-    _broadcastBusId = busId;
+    _broadcastBusId = route.busId;
     _gpsError = null;
 
     _simTimer = Timer.periodic(const Duration(seconds: 2), (_) {
@@ -164,7 +163,7 @@ class BusLocationService extends ChangeNotifier {
 
       _publishLocation(
         BusLiveLocation(
-          busId: busId,
+          busId: route.busId,
           driverName: driverName,
           latitude: lat,
           longitude: lng,

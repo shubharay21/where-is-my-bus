@@ -11,13 +11,13 @@ enum UserRole {
 class AppUser {
   const AppUser({
     required this.name,
-    required this.email,
+    required this.phone,
     required this.role,
     this.assignedBusId,
   });
 
   final String name;
-  final String email;
+  final String phone;
   final UserRole role;
   final String? assignedBusId;
 }

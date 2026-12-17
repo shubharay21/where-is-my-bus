@@ -6,6 +6,7 @@ import '../presentation/screens/driver_dashboard_screen.dart';
 import '../presentation/screens/passenger_home_screen.dart';
 import '../services/bus_location_service.dart';
 import '../state/auth_controller.dart';
+import '../state/routes_controller.dart';
 
 /// Root widget for Where Is My Bus routing between Auth, Passenger, and Driver views.
 class WhereIsMyBusApp extends StatefulWidget {
@@ -18,11 +19,13 @@ class WhereIsMyBusApp extends StatefulWidget {
 class _WhereIsMyBusAppState extends State<WhereIsMyBusApp> {
   final AuthController _auth = AuthController();
   final BusLocationService _locationService = BusLocationService();
+  final RoutesController _routesController = RoutesController();
 
   @override
   void dispose() {
     _auth.dispose();
     _locationService.dispose();
+    _routesController.dispose();
     super.dispose();
   }
 
@@ -40,17 +43,22 @@ class _WhereIsMyBusAppState extends State<WhereIsMyBusApp> {
         builder: (context, _) {
           final user = _auth.currentUser;
           if (user == null) {
-            return AuthScreen(auth: _auth);
+            return AuthScreen(
+              auth: _auth,
+              routesController: _routesController,
+            );
           }
           if (user.role == UserRole.driver) {
             return DriverDashboardScreen(
               auth: _auth,
               locationService: _locationService,
+              routesController: _routesController,
             );
           }
           return PassengerHomeScreen(
             auth: _auth,
             locationService: _locationService,
+            routesController: _routesController,
           );
         },
       ),

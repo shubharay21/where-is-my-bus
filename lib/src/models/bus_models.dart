@@ -15,6 +15,26 @@ class BusStop {
   final double longitude;
   final String scheduledTime;
   final double distanceKm;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'latitude': latitude,
+        'longitude': longitude,
+        'scheduledTime': scheduledTime,
+        'distanceKm': distanceKm,
+      };
+
+  factory BusStop.fromJson(Map<String, dynamic> json) {
+    return BusStop(
+      id: json['id'] as String? ?? '',
+      name: json['name'] as String? ?? 'Stop',
+      latitude: (json['latitude'] as num?)?.toDouble() ?? 0.0,
+      longitude: (json['longitude'] as num?)?.toDouble() ?? 0.0,
+      scheduledTime: json['scheduledTime'] as String? ?? '--:--',
+      distanceKm: (json['distanceKm'] as num?)?.toDouble() ?? 0.0,
+    );
+  }
 }
 
 /// Definition of a bus route and its ordered stops.
@@ -34,6 +54,29 @@ class BusRoute {
   final String origin;
   final String destination;
   final List<BusStop> stops;
+
+  Map<String, dynamic> toJson() => {
+        'busId': busId,
+        'busNumber': busNumber,
+        'routeName': routeName,
+        'origin': origin,
+        'destination': destination,
+        'stops': stops.map((s) => s.toJson()).toList(),
+      };
+
+  factory BusRoute.fromJson(Map<String, dynamic> json) {
+    final rawStops = json['stops'] as List<dynamic>? ?? const [];
+    return BusRoute(
+      busId: json['busId'] as String? ?? '',
+      busNumber: json['busNumber'] as String? ?? '',
+      routeName: json['routeName'] as String? ?? '',
+      origin: json['origin'] as String? ?? '',
+      destination: json['destination'] as String? ?? '',
+      stops: rawStops
+          .map((e) => BusStop.fromJson(e as Map<String, dynamic>))
+          .toList(),
+    );
+  }
 }
 
 /// Real-time GPS telemetry published by a Bus Driver.

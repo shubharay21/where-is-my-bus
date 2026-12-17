@@ -1,22 +1,26 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../data/bus_routes_catalog.dart';
+import '../../models/bus_models.dart';
 import '../../services/bus_location_service.dart';
 import '../../state/auth_controller.dart';
+import '../../state/routes_controller.dart';
 import '../widgets/live_route_map.dart';
+import 'add_route_screen.dart';
 
 const Color _driverDarkBlue = Color(0xFF0D47A1);
 
-/// Driver console for broadcasting real-time GPS location to passengers.
+/// Driver console for broadcasting GPS and creating new bus routes.
 class DriverDashboardScreen extends StatefulWidget {
   const DriverDashboardScreen({
     super.key,
     required this.auth,
     required this.locationService,
+    required this.routesController,
   });
 
   final AuthController auth;
   final BusLocationService locationService;
+  final RoutesController routesController;
 
   @override
   State<DriverDashboardScreen> createState() => _DriverDashboardScreenState();
@@ -28,13 +32,31 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
   @override
   void initState() {
     super.initState();
-    _selectedBusId = widget.auth.currentUser?.assignedBusId ?? 'bus_45b';
+    _selectedBusId = widget.auth.currentUser?.assignedBusId ??
+        widget.routesController.routes.first.busId;
+    widget.routesController.syncFromFirebase();
+  }
+
+  Future<void> _openAddRoute() async {
+    final created = await Navigator.of(context).push<BusRoute>(
+      MaterialPageRoute<BusRoute>(
+        builder: (_) =>
+            AddRouteScreen(routesController: widget.routesController),
+      ),
+    );
+    if (created != null && mounted) {
+      setState(() => _selectedBusId = created.busId);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Route ${created.busNumber} published live!'),
+        ),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final user = widget.auth.currentUser;
-    final route = BusRoutesCatalog.byId(_selectedBusId);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF1F5F9),
@@ -56,6 +78,11 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Add New Route',
+            onPressed: _openAddRoute,
+            icon: const Icon(Icons.add_road),
+          ),
+          IconButton(
             tooltip: 'Logout',
             onPressed: () async {
               await widget.locationService.stopBroadcast();
@@ -66,10 +93,15 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
         ],
       ),
       body: ListenableBuilder(
-        listenable: widget.locationService,
+        listenable: Listenable.merge([
+          widget.locationService,
+          widget.routesController,
+        ]),
         builder: (context, _) {
+          final routes = widget.routesController.routes;
+          final route = widget.routesController.byId(_selectedBusId);
           final isLive = widget.locationService.isBroadcasting;
-          final liveLoc = widget.locationService.locationFor(_selectedBusId);
+          final liveLoc = widget.locationService.locationFor(route.busId);
 
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -82,21 +114,31 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Select Assigned Bus Route',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                        ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Select Assigned Bus Route',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                            ),
+                          ),
+                          TextButton.icon(
+                            onPressed: isLive ? null : _openAddRoute,
+                            icon: const Icon(Icons.add, size: 18),
+                            label: const Text('New Route'),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 6),
                       DropdownButtonFormField<String>(
-                        initialValue: _selectedBusId,
+                        initialValue: route.busId,
                         decoration: const InputDecoration(
                           border: OutlineInputBorder(),
                           isDense: true,
                         ),
-                        items: BusRoutesCatalog.routes.map((r) {
+                        items: routes.map((r) {
                           return DropdownMenuItem(
                             value: r.busId,
                             child: Text('${r.busNumber} • ${r.routeName}'),
@@ -180,7 +222,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
                         FilledButton.icon(
                           onPressed: () {
                             widget.locationService.startDriverGpsBroadcast(
-                              busId: _selectedBusId,
+                              busId: route.busId,
                               driverName: user?.name ?? 'Driver',
                             );
                           },
@@ -195,7 +237,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
                         OutlinedButton.icon(
                           onPressed: () {
                             widget.locationService.startSimulatedBroadcast(
-                              busId: _selectedBusId,
+                              route: route,
                               driverName: user?.name ?? 'Driver',
                             );
                           },
