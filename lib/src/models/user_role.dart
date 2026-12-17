@@ -14,10 +14,12 @@ class AppUser {
     required this.phone,
     required this.role,
     this.assignedBusId,
+    this.assignedBusNumber,
   });
 
   final String name;
   final String phone;
   final UserRole role;
   final String? assignedBusId;
+  final String? assignedBusNumber;
 }

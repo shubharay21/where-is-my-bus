@@ -2,20 +2,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../models/user_role.dart';
 import '../../state/auth_controller.dart';
-import '../../state/routes_controller.dart';
 
 const Color _transitBlue = Color(0xFF1565C0);
 
 /// Dual-role Mobile + OTP Sign In & Sign Up screen (requires Sign Up first).
 class AuthScreen extends StatefulWidget {
-  const AuthScreen({
-    super.key,
-    required this.auth,
-    required this.routesController,
-  });
+  const AuthScreen({super.key, required this.auth});
 
   final AuthController auth;
-  final RoutesController routesController;
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
@@ -26,23 +20,18 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _isSignUp = false;
   bool _otpSent = false;
   bool _isLoading = false;
-  late String _selectedBusId;
 
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
+  final _busNumberController = TextEditingController();
   final _otpController = TextEditingController();
   String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _selectedBusId = widget.routesController.routes.first.busId;
-  }
 
   @override
   void dispose() {
     _nameController.dispose();
     _phoneController.dispose();
+    _busNumberController.dispose();
     _otpController.dispose();
     super.dispose();
   }
@@ -59,7 +48,7 @@ class _AuthScreenState extends State<AuthScreen> {
         rawPhone: _phoneController.text,
         name: _nameController.text,
         role: _role,
-        assignedBusId: _selectedBusId,
+        busNumber: _busNumberController.text,
       );
     } else {
       err = await widget.auth.sendOtpForSignIn(
@@ -92,7 +81,7 @@ class _AuthScreenState extends State<AuthScreen> {
         otp: _otpController.text,
         name: _nameController.text,
         role: _role,
-        assignedBusId: _selectedBusId,
+        busNumber: _busNumberController.text,
       );
     } else {
       err = await widget.auth.verifyOtpSignIn(
@@ -119,8 +108,6 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final routes = widget.routesController.routes;
-
     return Scaffold(
       backgroundColor: _transitBlue,
       body: SafeArea(
@@ -149,7 +136,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   ),
                   const SizedBox(height: 4),
                   const Text(
-                    'Live Driver GPS • Real-Time Bus Tracking',
+                    'Live Driver GPS on Real-Time Map',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: Colors.white70, fontSize: 13),
                   ),
@@ -165,7 +152,6 @@ class _AuthScreenState extends State<AuthScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          // Sign In vs Sign Up mode tabs
                           Row(
                             children: [
                               Expanded(
@@ -246,25 +232,15 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                           if (_isSignUp && _role == UserRole.driver) ...[
                             const SizedBox(height: 12),
-                            DropdownButtonFormField<String>(
-                              initialValue: _selectedBusId,
+                            TextField(
+                              controller: _busNumberController,
+                              enabled: !_otpSent,
+                              textCapitalization: TextCapitalization.characters,
                               decoration: const InputDecoration(
-                                labelText: 'Assigned Bus Route',
+                                labelText: 'Bus Number (e.g. KB-16, 45B)',
+                                prefixIcon: Icon(Icons.directions_bus),
                                 border: OutlineInputBorder(),
                               ),
-                              items: routes.map((r) {
-                                return DropdownMenuItem(
-                                  value: r.busId,
-                                  child: Text('${r.busNumber} • ${r.origin}'),
-                                );
-                              }).toList(),
-                              onChanged: _otpSent
-                                  ? null
-                                  : (val) {
-                                      if (val != null) {
-                                        setState(() => _selectedBusId = val);
-                                      }
-                                    },
                             ),
                           ],
                           if (_otpSent) ...[

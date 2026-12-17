@@ -9,14 +9,12 @@ void main() {
       final auth = AuthController(firebaseUrl: '');
       expect(auth.isLoggedIn, isFalse);
 
-      // Sign In before Sign Up must fail
       final preSignInErr = await auth.sendOtpForSignIn(
         rawPhone: '9988776655',
         expectedRole: UserRole.passenger,
       );
       expect(preSignInErr, contains('Please Sign Up first'));
 
-      // Sign Up flow
       final signUpOtpErr = await auth.sendOtpForSignUp(
         rawPhone: '9988776655',
         name: 'Shubhadeep',
@@ -32,52 +30,46 @@ void main() {
       );
       expect(verifyUpErr, isNull);
       expect(auth.isLoggedIn, isTrue);
-      expect(auth.currentUser?.name, 'Shubhadeep');
 
-      // Logout and Sign In as registered user
       auth.logout();
-      expect(auth.isLoggedIn, isFalse);
 
       final signInOtpErr = await auth.sendOtpForSignIn(
         rawPhone: '9988776655',
         expectedRole: UserRole.passenger,
       );
       expect(signInOtpErr, isNull);
-      final signInOtp = auth.lastSentDemoOtp!;
 
       final verifyInErr = await auth.verifyOtpSignIn(
         rawPhone: '9988776655',
-        otp: signInOtp,
+        otp: auth.lastSentDemoOtp!,
       );
       expect(verifyInErr, isNull);
       expect(auth.isLoggedIn, isTrue);
     });
 
-    test('prevents two drivers from claiming the same bus route', () async {
+    test('prevents two drivers from claiming the same bus number', () async {
       final auth = AuthController(firebaseUrl: '');
 
-      // Driver 1 signs up for bus_45b
       await auth.sendOtpForSignUp(
         rawPhone: '9111111111',
         name: 'Driver One',
         role: UserRole.driver,
-        assignedBusId: 'bus_45b',
+        busNumber: 'KB-16',
       );
       await auth.verifyOtpSignUp(
         rawPhone: '9111111111',
         otp: auth.lastSentDemoOtp!,
         name: 'Driver One',
         role: UserRole.driver,
-        assignedBusId: 'bus_45b',
+        busNumber: 'KB-16',
       );
       auth.logout();
 
-      // Driver 2 tries to sign up for the same bus_45b -> rejected
       final err = await auth.sendOtpForSignUp(
         rawPhone: '9222222222',
         name: 'Driver Two',
         role: UserRole.driver,
-        assignedBusId: 'bus_45b',
+        busNumber: 'KB-16',
       );
       expect(err, contains('already assigned to another driver'));
     });

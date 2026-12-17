@@ -4,22 +4,24 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../models/bus_models.dart';
 
-/// Interactive OpenStreetMap widget showing route stops and live Driver GPS.
-class LiveRouteMap extends StatefulWidget {
-  const LiveRouteMap({
+/// Interactive OpenStreetMap showing the Bus Driver's real-time current location.
+class LiveBusMap extends StatefulWidget {
+  const LiveBusMap({
     super.key,
-    required this.route,
+    required this.busNumber,
     required this.liveLocation,
+    this.height = 300,
   });
 
-  final BusRoute route;
+  final String busNumber;
   final BusLiveLocation? liveLocation;
+  final double height;
 
   @override
-  State<LiveRouteMap> createState() => _LiveRouteMapState();
+  State<LiveBusMap> createState() => _LiveBusMapState();
 }
 
-class _LiveRouteMapState extends State<LiveRouteMap> {
+class _LiveBusMapState extends State<LiveBusMap> {
   final MapController _mapController = MapController();
 
   LatLng get _busLatLng {
@@ -29,24 +31,31 @@ class _LiveRouteMapState extends State<LiveRouteMap> {
         widget.liveLocation!.longitude,
       );
     }
-    final first = widget.route.stops.first;
-    return LatLng(first.latitude, first.longitude);
+    return const LatLng(22.5726, 88.3639);
+  }
+
+  @override
+  void didUpdateWidget(covariant LiveBusMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.liveLocation != null &&
+        (oldWidget.liveLocation?.latitude != widget.liveLocation!.latitude ||
+            oldWidget.liveLocation?.longitude !=
+                widget.liveLocation!.longitude)) {
+      _mapController.move(_busLatLng, _mapController.camera.zoom);
+    }
   }
 
   void _centerOnBus() {
-    _mapController.move(_busLatLng, 13.5);
+    _mapController.move(_busLatLng, 15.0);
   }
 
   @override
   Widget build(BuildContext context) {
-    final stopPoints = widget.route.stops
-        .map((s) => LatLng(s.latitude, s.longitude))
-        .toList();
     final busPos = _busLatLng;
     final isLive = widget.liveLocation?.isLive ?? false;
 
     return Container(
-      height: 270,
+      height: widget.height,
       width: double.infinity,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
@@ -59,97 +68,79 @@ class _LiveRouteMapState extends State<LiveRouteMap> {
             mapController: _mapController,
             options: MapOptions(
               initialCenter: busPos,
-              initialZoom: 12.6,
+              initialZoom: 14.5,
             ),
             children: [
               TileLayer(
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                 userAgentPackageName: 'com.example.where_is_my_bus',
               ),
-              PolylineLayer(
-                polylines: [
-                  Polyline(
-                    points: stopPoints,
-                    strokeWidth: 4.5,
-                    color: const Color(0xFF1565C0),
-                  ),
-                ],
-              ),
-              MarkerLayer(
-                markers: [
-                  // Stop markers
-                  ...widget.route.stops.map((stop) {
-                    return Marker(
-                      point: LatLng(stop.latitude, stop.longitude),
-                      width: 24,
-                      height: 24,
-                      child: Tooltip(
-                        message: '${stop.name} (${stop.scheduledTime})',
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: const Color(0xFF1565C0),
-                              width: 2.5,
-                            ),
-                          ),
-                          child: const Icon(
-                            Icons.circle,
-                            size: 8,
-                            color: Color(0xFF1565C0),
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
-                  // Live Bus Driver Marker
-                  if (widget.liveLocation != null)
+              if (widget.liveLocation != null)
+                MarkerLayer(
+                  markers: [
                     Marker(
                       point: busPos,
-                      width: 44,
-                      height: 44,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: (isLive ? Colors.green : Colors.orange)
-                              .withValues(alpha: 0.25),
-                          shape: BoxShape.circle,
-                        ),
-                        alignment: Alignment.center,
-                        child: Container(
-                          width: 30,
-                          height: 30,
-                          decoration: BoxDecoration(
-                            color: isLive
-                                ? const Color(0xFF16A34A)
-                                : Colors.orange.shade700,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 2.5),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Colors.black38,
-                                blurRadius: 6,
+                      width: 64,
+                      height: 64,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isLive
+                                  ? const Color(0xFF16A34A)
+                                  : Colors.orange.shade800,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              widget.busNumber,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
                               ),
-                            ],
+                            ),
                           ),
-                          child: const Icon(
-                            Icons.directions_bus,
-                            size: 16,
-                            color: Colors.white,
+                          const SizedBox(height: 2),
+                          Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: isLive
+                                  ? const Color(0xFF16A34A)
+                                  : Colors.orange.shade700,
+                              shape: BoxShape.circle,
+                              border:
+                                  Border.all(color: Colors.white, width: 2.5),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Colors.black38,
+                                  blurRadius: 6,
+                                ),
+                              ],
+                            ),
+                            child: const Icon(
+                              Icons.directions_bus,
+                              size: 17,
+                              color: Colors.white,
+                            ),
                           ),
-                        ),
+                        ],
                       ),
                     ),
-                ],
-              ),
+                  ],
+                ),
             ],
           ),
-          // Center-on-Bus button
           Positioned(
             top: 10,
             right: 10,
             child: FloatingActionButton.small(
-              heroTag: 'center_bus_${widget.route.busId}',
+              heroTag: 'center_bus_${widget.busNumber}',
               backgroundColor: Colors.white,
               foregroundColor: const Color(0xFF1565C0),
               tooltip: 'Center on Bus',
@@ -157,7 +148,6 @@ class _LiveRouteMapState extends State<LiveRouteMap> {
               child: const Icon(Icons.my_location),
             ),
           ),
-          // Live GPS telemetry pill
           if (widget.liveLocation != null)
             Positioned(
               left: 10,
@@ -168,13 +158,13 @@ class _LiveRouteMapState extends State<LiveRouteMap> {
                   vertical: 5,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.75),
+                  color: Colors.black.withValues(alpha: 0.78),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  '${isLive ? "LIVE" : "LAST"} • '
-                  '${widget.liveLocation!.latitude.toStringAsFixed(4)}, '
-                  '${widget.liveLocation!.longitude.toStringAsFixed(4)} • '
+                  '${isLive ? "LIVE" : "OFFLINE"} • '
+                  '${widget.liveLocation!.latitude.toStringAsFixed(5)}, '
+                  '${widget.liveLocation!.longitude.toStringAsFixed(5)} • '
                   '${widget.liveLocation!.speedKmh.toStringAsFixed(0)} km/h',
                   style: const TextStyle(
                     color: Colors.white,

@@ -3,23 +3,20 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/bus_models.dart';
 import '../../services/bus_location_service.dart';
 import '../../state/auth_controller.dart';
-import '../../state/routes_controller.dart';
 import 'bus_live_status_screen.dart';
 
 const Color _transitBlue = Color(0xFF1565C0);
 
-/// Passenger home screen to search and track dynamic bus routes in real time.
+/// Passenger home screen listing active/registered buses to view on the map.
 class PassengerHomeScreen extends StatefulWidget {
   const PassengerHomeScreen({
     super.key,
     required this.auth,
     required this.locationService,
-    required this.routesController,
   });
 
   final AuthController auth;
   final BusLocationService locationService;
-  final RoutesController routesController;
 
   @override
   State<PassengerHomeScreen> createState() => _PassengerHomeScreenState();
@@ -32,24 +29,22 @@ class _PassengerHomeScreenState extends State<PassengerHomeScreen> {
   @override
   void initState() {
     super.initState();
-    widget.routesController.syncFromFirebase();
+    widget.locationService.startPassengerPolling();
   }
 
   @override
   void dispose() {
+    widget.locationService.stopPassengerPolling();
     _searchController.dispose();
     super.dispose();
   }
 
-  List<BusRoute> _filterRoutes(List<BusRoute> allRoutes) {
+  List<BusLiveLocation> _filterBuses(List<BusLiveLocation> buses) {
     final q = _query.trim().toLowerCase();
-    if (q.isEmpty) return allRoutes;
-    return allRoutes.where((route) {
-      final matchesHeader = route.busNumber.toLowerCase().contains(q) ||
-          route.routeName.toLowerCase().contains(q);
-      final matchesStop =
-          route.stops.any((s) => s.name.toLowerCase().contains(q));
-      return matchesHeader || matchesStop;
+    if (q.isEmpty) return buses;
+    return buses.where((b) {
+      return b.busNumber.toLowerCase().contains(q) ||
+          b.driverName.toLowerCase().contains(q);
     }).toList();
   }
 
@@ -77,8 +72,8 @@ class _PassengerHomeScreenState extends State<PassengerHomeScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Refresh Routes',
-            onPressed: widget.routesController.syncFromFirebase,
+            tooltip: 'Refresh',
+            onPressed: widget.locationService.fetchAllRemoteBuses,
             icon: const Icon(Icons.refresh),
           ),
           IconButton(
@@ -98,7 +93,7 @@ class _PassengerHomeScreenState extends State<PassengerHomeScreen> {
               decoration: InputDecoration(
                 filled: true,
                 fillColor: Colors.white,
-                hintText: 'Search bus number (45B) or stop (Sealdah)...',
+                hintText: 'Search bus number (e.g. KB-16, 45B)...',
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: _query.isNotEmpty
                     ? IconButton(
@@ -120,33 +115,56 @@ class _PassengerHomeScreenState extends State<PassengerHomeScreen> {
           ),
           Expanded(
             child: ListenableBuilder(
-              listenable: Listenable.merge([
-                widget.locationService,
-                widget.routesController,
-              ]),
+              listenable: widget.locationService,
               builder: (context, _) {
-                final routes = _filterRoutes(widget.routesController.routes);
-                if (routes.isEmpty) {
-                  return const Center(
-                    child: Text('No matching bus routes found.'),
+                final buses = _filterBuses(widget.locationService.allBuses);
+                if (buses.isEmpty) {
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.directions_bus_outlined,
+                            size: 56,
+                            color: Colors.grey,
+                          ),
+                          const SizedBox(height: 10),
+                          const Text(
+                            'No live buses found right now',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'When a Bus Driver starts GPS broadcast, the bus will appear here.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Colors.black54),
+                          ),
+                          const SizedBox(height: 14),
+                          OutlinedButton.icon(
+                            onPressed:
+                                widget.locationService.fetchAllRemoteBuses,
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('Check Again'),
+                          ),
+                        ],
+                      ),
+                    ),
                   );
                 }
 
                 return RefreshIndicator(
-                  onRefresh: widget.routesController.syncFromFirebase,
+                  onRefresh: widget.locationService.fetchAllRemoteBuses,
                   child: ListView.separated(
                     padding: const EdgeInsets.all(14),
-                    itemCount: routes.length,
+                    itemCount: buses.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {
-                      final route = routes[index];
-                      final loc =
-                          widget.locationService.locationFor(route.busId);
-                      final nearestIdx = loc != null
-                          ? widget.locationService.nearestStopIndex(route, loc)
-                          : 0;
-                      final currentStop = route.stops[nearestIdx].name;
-
+                      final bus = buses[index];
                       return Card(
                         color: Colors.white,
                         elevation: 0.5,
@@ -156,7 +174,8 @@ class _PassengerHomeScreenState extends State<PassengerHomeScreen> {
                             Navigator.of(context).push(
                               MaterialPageRoute<void>(
                                 builder: (_) => BusLiveStatusScreen(
-                                  route: route,
+                                  busId: bus.busId,
+                                  busNumber: bus.busNumber,
                                   locationService: widget.locationService,
                                 ),
                               ),
@@ -171,7 +190,7 @@ class _PassengerHomeScreenState extends State<PassengerHomeScreen> {
                             ),
                             alignment: Alignment.center,
                             child: Text(
-                              route.busNumber,
+                              bus.busNumber,
                               style: const TextStyle(
                                 color: _transitBlue,
                                 fontWeight: FontWeight.bold,
@@ -180,7 +199,7 @@ class _PassengerHomeScreenState extends State<PassengerHomeScreen> {
                             ),
                           ),
                           title: Text(
-                            route.routeName,
+                            'Bus ${bus.busNumber} • ${bus.driverName}',
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 14,
@@ -196,15 +215,15 @@ class _PassengerHomeScreenState extends State<PassengerHomeScreen> {
                                     vertical: 2,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: (loc?.isLive ?? false)
+                                    color: bus.isLive
                                         ? Colors.green.withValues(alpha: 0.14)
                                         : Colors.orange.withValues(alpha: 0.14),
                                     borderRadius: BorderRadius.circular(4),
                                   ),
                                   child: Text(
-                                    (loc?.isLive ?? false) ? 'LIVE' : 'OFFLINE',
+                                    bus.isLive ? 'LIVE' : 'OFFLINE',
                                     style: TextStyle(
-                                      color: (loc?.isLive ?? false)
+                                      color: bus.isLive
                                           ? Colors.green.shade700
                                           : Colors.orange.shade800,
                                       fontWeight: FontWeight.bold,
@@ -215,7 +234,9 @@ class _PassengerHomeScreenState extends State<PassengerHomeScreen> {
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
-                                    'Near $currentStop',
+                                    '${bus.latitude.toStringAsFixed(4)}, '
+                                    '${bus.longitude.toStringAsFixed(4)} • '
+                                    '${bus.speedKmh.toStringAsFixed(0)} km/h',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(fontSize: 12),
@@ -224,7 +245,7 @@ class _PassengerHomeScreenState extends State<PassengerHomeScreen> {
                               ],
                             ),
                           ),
-                          trailing: const Icon(Icons.chevron_right),
+                          trailing: const Icon(Icons.map_outlined),
                         ),
                       );
                     },

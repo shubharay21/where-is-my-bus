@@ -36,6 +36,15 @@ class AuthController extends ChangeNotifier {
     return digits;
   }
 
+  static String busIdFromNumber(String busNumber) {
+    final slug = busNumber
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    return 'bus_$slug';
+  }
+
   Future<AppUser?> _fetchUser(String phone) async {
     if (_users.containsKey(phone)) return _users[phone];
     if (_firebaseUrl.isEmpty) return null;
@@ -50,11 +59,14 @@ class AuthController extends ChangeNotifier {
           (r) => r.name == roleName,
           orElse: () => UserRole.passenger,
         );
+        final busId = data['assignedBusId'] as String?;
         final user = AppUser(
           name: data['name'] as String? ?? 'User',
           phone: phone,
           role: parsedRole,
-          assignedBusId: data['assignedBusId'] as String?,
+          assignedBusId: busId,
+          assignedBusNumber: data['assignedBusNumber'] as String? ??
+              busId?.replaceFirst('bus_', '').toUpperCase(),
         );
         _users[phone] = user;
         return user;
@@ -113,7 +125,7 @@ class AuthController extends ChangeNotifier {
     return null;
   }
 
-  Future<bool> _isRouteTaken(String busId) async {
+  Future<bool> _isBusTaken(String busId) async {
     final takenLocally = _users.values.any(
       (u) => u.role == UserRole.driver && u.assignedBusId == busId,
     );
@@ -127,17 +139,17 @@ class AuthController extends ChangeNotifier {
         return true;
       }
     } catch (_) {
-      // Ignore network errors and rely on local check.
+      // Rely on local check when offline.
     }
     return false;
   }
 
-  /// Sends OTP for a new registration; rejects if already registered or route taken.
+  /// Sends OTP for a new registration; rejects if already registered or bus taken.
   Future<String?> sendOtpForSignUp({
     required String rawPhone,
     required String name,
     UserRole role = UserRole.passenger,
-    String? assignedBusId,
+    String? busNumber,
   }) async {
     if (name.trim().isEmpty) {
       return 'Please enter your full name';
@@ -153,9 +165,13 @@ class AuthController extends ChangeNotifier {
     }
 
     if (role == UserRole.driver) {
-      final busId = assignedBusId ?? 'bus_45b';
-      if (await _isRouteTaken(busId)) {
-        return 'This route is already assigned to another driver.';
+      final normalizedBus = (busNumber ?? '').trim().toUpperCase();
+      if (normalizedBus.isEmpty) {
+        return 'Enter your Bus Number (e.g. KB-16 or 45B)';
+      }
+      final busId = busIdFromNumber(normalizedBus);
+      if (await _isBusTaken(busId)) {
+        return 'Bus $normalizedBus is already assigned to another driver.';
       }
     }
 
@@ -192,7 +208,7 @@ class AuthController extends ChangeNotifier {
     required String otp,
     required String name,
     required UserRole role,
-    String? assignedBusId,
+    String? busNumber,
   }) async {
     final phone = _normalizePhone(rawPhone);
     final expected = _pendingOtps[phone];
@@ -203,11 +219,19 @@ class AuthController extends ChangeNotifier {
     _pendingOtps.remove(phone);
     _lastSentDemoOtp = null;
 
+    final normalizedBus = role == UserRole.driver
+        ? (busNumber ?? '').trim().toUpperCase()
+        : null;
+    final busId = normalizedBus != null && normalizedBus.isNotEmpty
+        ? busIdFromNumber(normalizedBus)
+        : null;
+
     final user = AppUser(
       name: name.trim(),
       phone: phone,
       role: role,
-      assignedBusId: role == UserRole.driver ? (assignedBusId ?? 'bus_45b') : null,
+      assignedBusId: busId,
+      assignedBusNumber: normalizedBus,
     );
 
     _users[phone] = user;
@@ -224,14 +248,15 @@ class AuthController extends ChangeNotifier {
                 'phone': '+91${user.phone}',
                 'role': user.role.name,
                 'assignedBusId': user.assignedBusId,
+                'assignedBusNumber': user.assignedBusNumber,
                 'createdAt': DateTime.now().toIso8601String(),
               }),
             )
             .timeout(const Duration(seconds: 8));
 
         if (user.role == UserRole.driver && user.assignedBusId != null) {
-          final routeDriverUri =
-              Uri.parse('$_firebaseUrl/route_drivers/${user.assignedBusId}.json');
+          final routeDriverUri = Uri.parse(
+              '$_firebaseUrl/route_drivers/${user.assignedBusId}.json');
           await _client
               .put(
                 routeDriverUri,
@@ -239,6 +264,7 @@ class AuthController extends ChangeNotifier {
                 body: jsonEncode({
                   'driverPhone': '+91${user.phone}',
                   'driverName': user.name,
+                  'busNumber': user.assignedBusNumber,
                   'assignedAt': DateTime.now().toIso8601String(),
                 }),
               )

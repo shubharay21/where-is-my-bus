@@ -2,40 +2,26 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/bus_location_service.dart';
 import '../../state/auth_controller.dart';
-import '../../state/routes_controller.dart';
 import '../widgets/live_route_map.dart';
 
 const Color _driverDarkBlue = Color(0xFF0D47A1);
 
-/// Driver console locked to the driver's single assigned bus route.
-class DriverDashboardScreen extends StatefulWidget {
+/// Driver console locked to the driver's single assigned bus number.
+class DriverDashboardScreen extends StatelessWidget {
   const DriverDashboardScreen({
     super.key,
     required this.auth,
     required this.locationService,
-    required this.routesController,
   });
 
   final AuthController auth;
   final BusLocationService locationService;
-  final RoutesController routesController;
-
-  @override
-  State<DriverDashboardScreen> createState() => _DriverDashboardScreenState();
-}
-
-class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
-  @override
-  void initState() {
-    super.initState();
-    widget.routesController.syncFromFirebase();
-  }
 
   @override
   Widget build(BuildContext context) {
-    final user = widget.auth.currentUser;
-    final assignedBusId = user?.assignedBusId ??
-        widget.routesController.routes.first.busId;
+    final user = auth.currentUser;
+    final busId = user?.assignedBusId ?? 'bus_kb_16';
+    final busNumber = user?.assignedBusNumber ?? 'KB-16';
 
     return Scaffold(
       backgroundColor: const Color(0xFFF1F5F9),
@@ -59,27 +45,22 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
           IconButton(
             tooltip: 'Logout',
             onPressed: () async {
-              await widget.locationService.stopBroadcast();
-              widget.auth.logout();
+              await locationService.stopBroadcast();
+              auth.logout();
             },
             icon: const Icon(Icons.logout),
           ),
         ],
       ),
       body: ListenableBuilder(
-        listenable: Listenable.merge([
-          widget.locationService,
-          widget.routesController,
-        ]),
+        listenable: locationService,
         builder: (context, _) {
-          final route = widget.routesController.byId(assignedBusId);
-          final isLive = widget.locationService.isBroadcasting;
-          final liveLoc = widget.locationService.locationFor(route.busId);
+          final isLive = locationService.isBroadcasting;
+          final liveLoc = locationService.locationFor(busId);
 
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              // Locked Single Assigned Route Card
               Card(
                 color: Colors.white,
                 elevation: 0.5,
@@ -93,7 +74,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
                     ),
                     alignment: Alignment.center,
                     child: Text(
-                      route.busNumber,
+                      busNumber,
                       style: const TextStyle(
                         color: _driverDarkBlue,
                         fontWeight: FontWeight.bold,
@@ -102,7 +83,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
                     ),
                   ),
                   title: const Text(
-                    'Assigned Route (Locked)',
+                    'Assigned Bus (Locked)',
                     style: TextStyle(
                       fontSize: 12,
                       color: Colors.black54,
@@ -110,9 +91,9 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
                     ),
                   ),
                   subtitle: Text(
-                    route.routeName,
+                    'Bus $busNumber',
                     style: const TextStyle(
-                      fontSize: 15,
+                      fontSize: 16,
                       fontWeight: FontWeight.bold,
                       color: Colors.black87,
                     ),
@@ -124,8 +105,6 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-
-              // Broadcast Status Card
               Card(
                 color: isLive ? const Color(0xFFECFDF5) : Colors.white,
                 elevation: 0.5,
@@ -148,9 +127,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
                               children: [
                                 Text(
                                   isLive
-                                      ? (widget.locationService.isSimulated
-                                          ? 'BROADCASTING (DEMO ROUTE)'
-                                          : 'BROADCASTING LIVE GPS')
+                                      ? 'BROADCASTING LIVE GPS'
                                       : 'BROADCAST STOPPED',
                                   style: TextStyle(
                                     fontWeight: FontWeight.bold,
@@ -161,8 +138,8 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
                                 ),
                                 Text(
                                   isLive
-                                      ? 'Passengers on Bus ${route.busNumber} can see your location'
-                                      : 'Start GPS or Demo Simulation to share location',
+                                      ? 'Passengers can see Bus $busNumber live on the map'
+                                      : 'Tap below to share your current GPS location',
                                   style: const TextStyle(
                                     fontSize: 12,
                                     color: Colors.black54,
@@ -173,10 +150,10 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
                           ),
                         ],
                       ),
-                      if (widget.locationService.gpsError != null) ...[
+                      if (locationService.gpsError != null) ...[
                         const SizedBox(height: 10),
                         Text(
-                          widget.locationService.gpsError!,
+                          locationService.gpsError!,
                           style: const TextStyle(
                             color: Colors.redAccent,
                             fontSize: 12,
@@ -185,11 +162,12 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
                         ),
                       ],
                       const SizedBox(height: 14),
-                      if (!isLive) ...[
+                      if (!isLive)
                         FilledButton.icon(
                           onPressed: () {
-                            widget.locationService.startDriverGpsBroadcast(
-                              busId: route.busId,
+                            locationService.startDriverGpsBroadcast(
+                              busId: busId,
+                              busNumber: busNumber,
                               driverName: user?.name ?? 'Driver',
                             );
                           },
@@ -199,24 +177,10 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
                           ),
                           icon: const Icon(Icons.my_location),
                           label: const Text('START LIVE GPS BROADCAST'),
-                        ),
-                        const SizedBox(height: 8),
-                        OutlinedButton.icon(
-                          onPressed: () {
-                            widget.locationService.startSimulatedBroadcast(
-                              route: route,
-                              driverName: user?.name ?? 'Driver',
-                            );
-                          },
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                          ),
-                          icon: const Icon(Icons.play_circle_outline),
-                          label: const Text('START DEMO ROUTE SIMULATION'),
-                        ),
-                      ] else
+                        )
+                      else
                         FilledButton.icon(
-                          onPressed: widget.locationService.stopBroadcast,
+                          onPressed: locationService.stopBroadcast,
                           style: FilledButton.styleFrom(
                             backgroundColor: Colors.redAccent,
                             padding: const EdgeInsets.symmetric(vertical: 14),
@@ -229,7 +193,11 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              LiveRouteMap(route: route, liveLocation: liveLoc),
+              LiveBusMap(
+                busNumber: busNumber,
+                liveLocation: liveLoc,
+                height: 320,
+              ),
             ],
           );
         },
