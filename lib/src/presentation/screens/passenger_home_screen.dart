@@ -78,7 +78,28 @@ class _PassengerHomeScreenState extends State<PassengerHomeScreen> {
           ),
           IconButton(
             tooltip: 'Logout',
-            onPressed: widget.auth.logout,
+            onPressed: () async {
+              final confirm = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text('Logout'),
+                  content: const Text('Are you sure you want to log out?'),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(ctx).pop(false),
+                      child: const Text('Cancel'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.of(ctx).pop(true),
+                      child: const Text('Logout'),
+                    ),
+                  ],
+                ),
+              );
+              if (confirm == true) {
+                await widget.auth.logout();
+              }
+            },
             icon: const Icon(Icons.logout),
           ),
         ],

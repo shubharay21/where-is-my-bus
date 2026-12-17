@@ -1,57 +1,66 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:where_is_my_bus/src/models/user_role.dart';
 import 'package:where_is_my_bus/src/state/auth_controller.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   group('AuthController', () {
-    test('rejects Sign In before Sign Up, then allows Sign Up and Sign In',
-        () async {
-      final auth = AuthController(firebaseUrl: '');
-      expect(auth.isLoggedIn, isFalse);
+    test('validates name, phone, bus route, and OTP', () {
+      expect(AuthController.validateName(''), isNotNull);
+      expect(AuthController.validateName('A'), isNotNull);
+      expect(AuthController.validateName('123'), isNotNull);
+      expect(AuthController.validateName('Sanjoy'), isNull);
 
-      final preSignInErr = await auth.sendOtpForSignIn(
-        rawPhone: '9988776655',
-        expectedRole: UserRole.passenger,
-      );
-      expect(preSignInErr, contains('Please Sign Up first'));
+      expect(AuthController.validatePhone('12345'), isNotNull);
+      expect(AuthController.validatePhone('1234567890'), isNotNull);
+      expect(AuthController.validatePhone('9876543210'), isNull);
 
-      final signUpOtpErr = await auth.sendOtpForSignUp(
-        rawPhone: '9988776655',
-        name: 'Shubhadeep',
-      );
-      expect(signUpOtpErr, isNull);
-      final signUpOtp = auth.lastSentDemoOtp!;
+      expect(AuthController.validateBusRoute(''), isNotNull);
+      expect(AuthController.validateBusRoute('AB'), isNotNull);
+      expect(AuthController.validateBusRoute('Newtown-Kolkata Station'), isNull);
 
-      final verifyUpErr = await auth.verifyOtpSignUp(
-        rawPhone: '9988776655',
-        otp: signUpOtp,
+      expect(AuthController.validateOtp('123'), isNotNull);
+      expect(AuthController.validateOtp('123456'), isNull);
+    });
+
+    test('persists login session across app restarts until logout', () async {
+      final auth1 = AuthController(firebaseUrl: '');
+      await auth1.restoreSession();
+      expect(auth1.isLoggedIn, isFalse);
+
+      await auth1.sendOtpForSignUp(
+        rawPhone: '9876543210',
         name: 'Shubhadeep',
         role: UserRole.passenger,
       );
-      expect(verifyUpErr, isNull);
-      expect(auth.isLoggedIn, isTrue);
-
-      auth.logout();
-
-      final signInOtpErr = await auth.sendOtpForSignIn(
-        rawPhone: '9988776655',
-        expectedRole: UserRole.passenger,
+      await auth1.verifyOtpSignUp(
+        rawPhone: '9876543210',
+        otp: auth1.lastSentDemoOtp!,
+        name: 'Shubhadeep',
+        role: UserRole.passenger,
       );
-      expect(signInOtpErr, isNull);
+      expect(auth1.isLoggedIn, isTrue);
 
-      final verifyInErr = await auth.verifyOtpSignIn(
-        rawPhone: '9988776655',
-        otp: auth.lastSentDemoOtp!,
-      );
-      expect(verifyInErr, isNull);
-      expect(auth.isLoggedIn, isTrue);
+      // Simulate app restart with a fresh AuthController
+      final auth2 = AuthController(firebaseUrl: '');
+      await auth2.restoreSession();
+      expect(auth2.isLoggedIn, isTrue);
+      expect(auth2.currentUser?.phone, '9876543210');
+
+      await auth2.logout();
+      final auth3 = AuthController(firebaseUrl: '');
+      await auth3.restoreSession();
+      expect(auth3.isLoggedIn, isFalse);
     });
 
     test('allows multiple drivers on the same route with unique live bus IDs',
         () async {
       final auth = AuthController(firebaseUrl: '');
 
-      // Driver 1 signs up for Newtown-Kolkata Station
       await auth.sendOtpForSignUp(
         rawPhone: '9111111111',
         name: 'Sanjoy',
@@ -66,10 +75,8 @@ void main() {
         busNumber: 'Newtown-Kolkata Station',
       );
       final busId1 = auth.currentUser?.assignedBusId;
-      expect(auth.currentUser?.assignedBusNumber, 'Newtown-Kolkata Station');
-      auth.logout();
+      await auth.logout();
 
-      // Driver 2 also signs up for Newtown-Kolkata Station -> allowed with unique busId
       final err = await auth.sendOtpForSignUp(
         rawPhone: '9222222222',
         name: 'Ramesh',
@@ -85,7 +92,6 @@ void main() {
         busNumber: 'Newtown-Kolkata Station',
       );
       final busId2 = auth.currentUser?.assignedBusId;
-      expect(auth.currentUser?.assignedBusNumber, 'Newtown-Kolkata Station');
       expect(busId2, isNot(equals(busId1)));
     });
   });

@@ -20,6 +20,12 @@ class _WhereIsMyBusAppState extends State<WhereIsMyBusApp> {
   final BusLocationService _locationService = BusLocationService();
 
   @override
+  void initState() {
+    super.initState();
+    _auth.restoreSession();
+  }
+
+  @override
   void dispose() {
     _auth.dispose();
     _locationService.dispose();
@@ -38,6 +44,15 @@ class _WhereIsMyBusAppState extends State<WhereIsMyBusApp> {
       home: ListenableBuilder(
         listenable: _auth,
         builder: (context, _) {
+          if (_auth.isRestoring) {
+            return const Scaffold(
+              backgroundColor: Color(0xFF1565C0),
+              body: Center(
+                child: CircularProgressIndicator(color: Colors.white),
+              ),
+            );
+          }
+
           final user = _auth.currentUser;
           if (user == null) {
             return AuthScreen(auth: _auth);

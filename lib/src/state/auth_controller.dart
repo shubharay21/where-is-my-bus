@@ -3,17 +3,20 @@ import 'dart:math' as math;
 
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/user_role.dart';
 import '../services/bus_location_service.dart';
 
-/// Production-ready Mobile + OTP authentication requiring Sign Up before Sign In.
+/// Production-ready Mobile + OTP authentication with persistent session and validations.
 class AuthController extends ChangeNotifier {
   AuthController({
     http.Client? httpClient,
     String firebaseUrl = BusLocationService.defaultFirebaseUrl,
   })  : _client = httpClient ?? http.Client(),
         _firebaseUrl = firebaseUrl.trim().replaceAll(RegExp(r'/$'), '');
+
+  static const String _sessionKey = 'logged_in_user_v1';
 
   final http.Client _client;
   final String _firebaseUrl;
@@ -23,17 +26,97 @@ class AuthController extends ChangeNotifier {
   final Map<String, String> _pendingOtps = {};
   String? _lastSentDemoOtp;
   AppUser? _currentUser;
+  bool _isRestoring = true;
 
   AppUser? get currentUser => _currentUser;
   bool get isLoggedIn => _currentUser != null;
+  bool get isRestoring => _isRestoring;
   String? get lastSentDemoOtp => _lastSentDemoOtp;
 
-  String _normalizePhone(String raw) {
+  /// Restores the previously signed-in user from device storage.
+  Future<void> restoreSession() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_sessionKey);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw) as Map<String, dynamic>;
+        final user = AppUser.fromJson(decoded);
+        if (user.phone.isNotEmpty) {
+          _currentUser = user;
+          _users[user.phone] = user;
+        }
+      }
+    } catch (_) {
+      // Ignore storage errors (e.g., in headless tests without plugin setup).
+    } finally {
+      _isRestoring = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _saveSession(AppUser user) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_sessionKey, jsonEncode(user.toJson()));
+    } catch (_) {
+      // Ignore storage errors in tests.
+    }
+  }
+
+  Future<void> _clearSession() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_sessionKey);
+    } catch (_) {
+      // Ignore storage errors in tests.
+    }
+  }
+
+  static String normalizePhone(String raw) {
     final digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
     if (digits.length > 10 && digits.startsWith('91')) {
       return digits.substring(digits.length - 10);
     }
     return digits;
+  }
+
+  static String? validateName(String? value) {
+    final trimmed = (value ?? '').trim();
+    if (trimmed.isEmpty) return 'Full name is required';
+    if (trimmed.length < 2) return 'Name must be at least 2 characters';
+    if (!RegExp(r"^[a-zA-Z\s.]+$").hasMatch(trimmed)) {
+      return 'Name can only contain letters and spaces';
+    }
+    return null;
+  }
+
+  static String? validatePhone(String? value) {
+    final phone = normalizePhone(value ?? '');
+    if (phone.length != 10) return 'Enter a valid 10-digit mobile number';
+    if (!RegExp(r'^[6-9]\d{9}$').hasMatch(phone)) {
+      return 'Mobile number must start with 6, 7, 8, or 9';
+    }
+    return null;
+  }
+
+  static String? validateBusRoute(String? value) {
+    final trimmed = (value ?? '').trim();
+    if (trimmed.isEmpty) {
+      return 'Bus route is required (e.g. Newtown-Kolkata Station)';
+    }
+    if (trimmed.length < 3) return 'Bus route must be at least 3 characters';
+    if (!RegExp(r'[a-zA-Z0-9]').hasMatch(trimmed)) {
+      return 'Enter a valid bus route or number';
+    }
+    return null;
+  }
+
+  static String? validateOtp(String? value) {
+    final trimmed = (value ?? '').trim();
+    if (!RegExp(r'^\d{6}$').hasMatch(trimmed)) {
+      return 'Enter the 6-digit numeric OTP';
+    }
+    return null;
   }
 
   static String busIdFromNumber(String busNumber) {
@@ -108,11 +191,10 @@ class AuthController extends ChangeNotifier {
     required String rawPhone,
     required UserRole expectedRole,
   }) async {
-    final phone = _normalizePhone(rawPhone);
-    if (phone.length != 10) {
-      return 'Enter a valid 10-digit mobile number';
-    }
+    final phoneErr = validatePhone(rawPhone);
+    if (phoneErr != null) return phoneErr;
 
+    final phone = normalizePhone(rawPhone);
     final existing = await _fetchUser(phone);
     if (existing == null) {
       return 'Account not found. Please Sign Up first.';
@@ -132,33 +214,36 @@ class AuthController extends ChangeNotifier {
     UserRole role = UserRole.passenger,
     String? busNumber,
   }) async {
-    if (name.trim().isEmpty) {
-      return 'Please enter your full name';
-    }
-    final phone = _normalizePhone(rawPhone);
-    if (phone.length != 10) {
-      return 'Enter a valid 10-digit mobile number';
+    final nameErr = validateName(name);
+    if (nameErr != null) return nameErr;
+
+    final phoneErr = validatePhone(rawPhone);
+    if (phoneErr != null) return phoneErr;
+
+    if (role == UserRole.driver) {
+      final routeErr = validateBusRoute(busNumber);
+      if (routeErr != null) return routeErr;
     }
 
+    final phone = normalizePhone(rawPhone);
     final existing = await _fetchUser(phone);
     if (existing != null) {
       return 'Account already exists. Please Sign In instead.';
-    }
-
-    if (role == UserRole.driver && (busNumber ?? '').trim().isEmpty) {
-      return 'Enter your Bus Route (e.g. Newtown-Kolkata Station)';
     }
 
     await _dispatchOtp(phone);
     return null;
   }
 
-  /// Verifies OTP for an existing registered user.
+  /// Verifies OTP for an existing registered user and persists session.
   Future<String?> verifyOtpSignIn({
     required String rawPhone,
     required String otp,
   }) async {
-    final phone = _normalizePhone(rawPhone);
+    final otpErr = validateOtp(otp);
+    if (otpErr != null) return otpErr;
+
+    final phone = normalizePhone(rawPhone);
     final expected = _pendingOtps[phone];
     if (expected == null || otp.trim() != expected) {
       return 'Invalid OTP. Please check and try again.';
@@ -172,11 +257,12 @@ class AuthController extends ChangeNotifier {
     _pendingOtps.remove(phone);
     _lastSentDemoOtp = null;
     _currentUser = user;
+    await _saveSession(user);
     notifyListeners();
     return null;
   }
 
-  /// Verifies OTP, registers the user in Firebase `users/`, and signs in.
+  /// Verifies OTP, registers the user in Firebase `users/`, and persists session.
   Future<String?> verifyOtpSignUp({
     required String rawPhone,
     required String otp,
@@ -184,7 +270,10 @@ class AuthController extends ChangeNotifier {
     required UserRole role,
     String? busNumber,
   }) async {
-    final phone = _normalizePhone(rawPhone);
+    final otpErr = validateOtp(otp);
+    if (otpErr != null) return otpErr;
+
+    final phone = normalizePhone(rawPhone);
     final expected = _pendingOtps[phone];
     if (expected == null || otp.trim() != expected) {
       return 'Invalid OTP. Please check and try again.';
@@ -193,14 +282,11 @@ class AuthController extends ChangeNotifier {
     _pendingOtps.remove(phone);
     _lastSentDemoOtp = null;
 
-    final normalizedBus = role == UserRole.driver
-        ? (busNumber ?? '').trim()
-        : null;
+    final normalizedBus =
+        role == UserRole.driver ? (busNumber ?? '').trim() : null;
     final routeSlug = normalizedBus != null && normalizedBus.isNotEmpty
         ? busIdFromNumber(normalizedBus)
         : null;
-    // Key each driver's live bus stream uniquely so multiple drivers on the same
-    // route do not overwrite each other's GPS in Firebase `buses/`.
     final busId = routeSlug != null ? '${routeSlug}__$phone' : null;
 
     final user = AppUser(
@@ -254,13 +340,15 @@ class AuthController extends ChangeNotifier {
     }
 
     _currentUser = user;
+    await _saveSession(user);
     notifyListeners();
     return null;
   }
 
-  void logout() {
+  Future<void> logout() async {
     _currentUser = null;
     _lastSentDemoOtp = null;
+    await _clearSession();
     notifyListeners();
   }
 }

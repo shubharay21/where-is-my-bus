@@ -45,8 +45,29 @@ class DriverDashboardScreen extends StatelessWidget {
           IconButton(
             tooltip: 'Logout',
             onPressed: () async {
-              await locationService.stopBroadcast();
-              auth.logout();
+              final confirm = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text('Logout'),
+                  content: const Text(
+                    'Stop GPS broadcast and log out of Driver Console?',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(ctx).pop(false),
+                      child: const Text('Cancel'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.of(ctx).pop(true),
+                      child: const Text('Logout'),
+                    ),
+                  ],
+                ),
+              );
+              if (confirm == true) {
+                await locationService.stopBroadcast();
+                await auth.logout();
+              }
             },
             icon: const Icon(Icons.logout),
           ),

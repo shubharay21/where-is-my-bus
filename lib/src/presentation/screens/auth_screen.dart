@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/user_role.dart';
@@ -5,7 +6,7 @@ import '../../state/auth_controller.dart';
 
 const Color _transitBlue = Color(0xFF1565C0);
 
-/// Dual-role Mobile + OTP Sign In & Sign Up screen (requires Sign Up first).
+/// Dual-role Mobile + OTP Sign In & Sign Up screen with form validations.
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key, required this.auth});
 
@@ -16,6 +17,7 @@ class AuthScreen extends StatefulWidget {
 }
 
 class _AuthScreenState extends State<AuthScreen> {
+  final _formKey = GlobalKey<FormState>();
   UserRole _role = UserRole.passenger;
   bool _isSignUp = false;
   bool _otpSent = false;
@@ -37,6 +39,8 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _sendOtp() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
     setState(() {
       _isLoading = true;
       _error = null;
@@ -69,6 +73,8 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _verifyOtp() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
     setState(() {
       _isLoading = true;
       _error = null;
@@ -98,6 +104,7 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   void _switchMode(bool signUp) {
+    _formKey.currentState?.reset();
     setState(() {
       _isSignUp = signUp;
       _otpSent = false;
@@ -174,193 +181,211 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                     child: Padding(
                       padding: const EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: FilledButton(
-                                  onPressed:
-                                      _isSignUp ? () => _switchMode(false) : null,
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: _transitBlue,
-                                    disabledBackgroundColor: _transitBlue,
-                                    disabledForegroundColor: Colors.white,
+                      child: Form(
+                        key: _formKey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: FilledButton(
+                                    onPressed: _isSignUp
+                                        ? () => _switchMode(false)
+                                        : null,
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: _transitBlue,
+                                      disabledBackgroundColor: _transitBlue,
+                                      disabledForegroundColor: Colors.white,
+                                    ),
+                                    child: const Text('Sign In'),
                                   ),
-                                  child: const Text('Sign In'),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: FilledButton(
+                                    onPressed: _isSignUp
+                                        ? null
+                                        : () => _switchMode(true),
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: _transitBlue,
+                                      disabledBackgroundColor: _transitBlue,
+                                      disabledForegroundColor: Colors.white,
+                                    ),
+                                    child: const Text('Sign Up'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                            SegmentedButton<UserRole>(
+                              segments: const [
+                                ButtonSegment(
+                                  value: UserRole.passenger,
+                                  icon: Icon(Icons.person),
+                                  label: Text('Passenger'),
+                                ),
+                                ButtonSegment(
+                                  value: UserRole.driver,
+                                  icon: Icon(Icons.drive_eta),
+                                  label: Text('Bus Driver'),
+                                ),
+                              ],
+                              selected: {_role},
+                              onSelectionChanged: _otpSent
+                                  ? null
+                                  : (set) {
+                                      setState(() {
+                                        _role = set.first;
+                                        _error = null;
+                                      });
+                                    },
+                            ),
+                            const SizedBox(height: 16),
+                            if (_isSignUp) ...[
+                              TextFormField(
+                                controller: _nameController,
+                                enabled: !_otpSent,
+                                textCapitalization: TextCapitalization.words,
+                                validator: AuthController.validateName,
+                                decoration: const InputDecoration(
+                                  labelText: 'Full Name',
+                                  prefixIcon: Icon(Icons.person_outline),
+                                  border: OutlineInputBorder(),
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: FilledButton(
-                                  onPressed:
-                                      _isSignUp ? null : () => _switchMode(true),
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: _transitBlue,
-                                    disabledBackgroundColor: _transitBlue,
-                                    disabledForegroundColor: Colors.white,
-                                  ),
-                                  child: const Text('Sign Up'),
-                                ),
-                              ),
+                              const SizedBox(height: 12),
                             ],
-                          ),
-                          const SizedBox(height: 14),
-                          SegmentedButton<UserRole>(
-                            segments: const [
-                              ButtonSegment(
-                                value: UserRole.passenger,
-                                icon: Icon(Icons.person),
-                                label: Text('Passenger'),
-                              ),
-                              ButtonSegment(
-                                value: UserRole.driver,
-                                icon: Icon(Icons.drive_eta),
-                                label: Text('Bus Driver'),
-                              ),
-                            ],
-                            selected: {_role},
-                            onSelectionChanged: _otpSent
-                                ? null
-                                : (set) {
-                                    setState(() {
-                                      _role = set.first;
-                                      _error = null;
-                                    });
-                                  },
-                          ),
-                          const SizedBox(height: 16),
-                          if (_isSignUp) ...[
-                            TextField(
-                              controller: _nameController,
+                            TextFormField(
+                              controller: _phoneController,
                               enabled: !_otpSent,
+                              keyboardType: TextInputType.phone,
+                              maxLength: 10,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                              ],
+                              validator: AuthController.validatePhone,
                               decoration: const InputDecoration(
-                                labelText: 'Full Name',
-                                prefixIcon: Icon(Icons.person_outline),
+                                labelText: 'Mobile Number',
+                                prefixText: '+91 ',
+                                hintText: '9876543210',
+                                counterText: '',
+                                prefixIcon: Icon(Icons.phone_android),
                                 border: OutlineInputBorder(),
                               ),
                             ),
-                            const SizedBox(height: 12),
-                          ],
-                          TextField(
-                            controller: _phoneController,
-                            enabled: !_otpSent,
-                            keyboardType: TextInputType.phone,
-                            decoration: const InputDecoration(
-                              labelText: 'Mobile Number',
-                              prefixText: '+91 ',
-                              hintText: '9876543210',
-                              prefixIcon: Icon(Icons.phone_android),
-                              border: OutlineInputBorder(),
-                            ),
-                          ),
-                          if (_isSignUp && _role == UserRole.driver) ...[
-                            const SizedBox(height: 12),
-                            TextField(
-                              controller: _busNumberController,
-                              enabled: !_otpSent,
-                              textCapitalization: TextCapitalization.words,
-                              decoration: const InputDecoration(
-                                labelText:
-                                    'Bus Route (e.g. Newtown-Kolkata Station)',
-                                prefixIcon: Icon(Icons.directions_bus),
-                                border: OutlineInputBorder(),
+                            if (_isSignUp && _role == UserRole.driver) ...[
+                              const SizedBox(height: 12),
+                              TextFormField(
+                                controller: _busNumberController,
+                                enabled: !_otpSent,
+                                textCapitalization: TextCapitalization.words,
+                                validator: AuthController.validateBusRoute,
+                                decoration: const InputDecoration(
+                                  labelText:
+                                      'Bus Route (e.g. Newtown-Kolkata Station)',
+                                  prefixIcon: Icon(Icons.directions_bus),
+                                  border: OutlineInputBorder(),
+                                ),
                               ),
-                            ),
-                          ],
-                          if (_otpSent) ...[
-                            const SizedBox(height: 12),
-                            if (widget.auth.lastSentDemoOtp != null)
-                              Container(
-                                padding: const EdgeInsets.all(10),
-                                margin: const EdgeInsets.only(bottom: 10),
-                                decoration: BoxDecoration(
-                                  color: Colors.green.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(8),
+                            ],
+                            if (_otpSent) ...[
+                              const SizedBox(height: 12),
+                              if (widget.auth.lastSentDemoOtp != null)
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  margin: const EdgeInsets.only(bottom: 10),
+                                  decoration: BoxDecoration(
+                                    color: Colors.green.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    'OTP: ${widget.auth.lastSentDemoOtp}',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: Colors.green.shade800,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              TextFormField(
+                                controller: _otpController,
+                                keyboardType: TextInputType.number,
+                                maxLength: 6,
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.digitsOnly,
+                                ],
+                                validator: AuthController.validateOtp,
+                                decoration: const InputDecoration(
+                                  labelText: 'Enter 6-Digit OTP',
+                                  prefixIcon: Icon(Icons.sms_outlined),
+                                  border: OutlineInputBorder(),
+                                ),
+                              ),
+                            ],
+                            if (_error != null) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                _error!,
+                                style: const TextStyle(
+                                  color: Colors.redAccent,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 14),
+                            if (!_otpSent)
+                              FilledButton(
+                                onPressed: _isLoading ? null : _sendOtp,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: _transitBlue,
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 14),
                                 ),
                                 child: Text(
-                                  'OTP: ${widget.auth.lastSentDemoOtp}',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: Colors.green.shade800,
+                                  _isLoading
+                                      ? 'SENDING OTP...'
+                                      : (_isSignUp
+                                          ? 'SEND OTP TO SIGN UP'
+                                          : 'SEND OTP TO SIGN IN'),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              )
+                            else ...[
+                              FilledButton(
+                                onPressed: _isLoading ? null : _verifyOtp,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: Colors.green.shade700,
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 14),
+                                ),
+                                child: Text(
+                                  _isLoading
+                                      ? 'VERIFYING...'
+                                      : (_isSignUp
+                                          ? 'VERIFY & CREATE ACCOUNT'
+                                          : 'VERIFY & SIGN IN'),
+                                  style: const TextStyle(
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
                               ),
-                            TextField(
-                              controller: _otpController,
-                              keyboardType: TextInputType.number,
-                              maxLength: 6,
-                              decoration: const InputDecoration(
-                                labelText: 'Enter 6-Digit OTP',
-                                prefixIcon: Icon(Icons.sms_outlined),
-                                border: OutlineInputBorder(),
+                              TextButton(
+                                onPressed: () {
+                                  setState(() {
+                                    _otpSent = false;
+                                    _otpController.clear();
+                                    _error = null;
+                                  });
+                                },
+                                child: const Text('Change Mobile Number'),
                               ),
-                            ),
+                            ],
                           ],
-                          if (_error != null) ...[
-                            const SizedBox(height: 8),
-                            Text(
-                              _error!,
-                              style: const TextStyle(
-                                color: Colors.redAccent,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 14),
-                          if (!_otpSent)
-                            FilledButton(
-                              onPressed: _isLoading ? null : _sendOtp,
-                              style: FilledButton.styleFrom(
-                                backgroundColor: _transitBlue,
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 14),
-                              ),
-                              child: Text(
-                                _isLoading
-                                    ? 'SENDING OTP...'
-                                    : (_isSignUp
-                                        ? 'SEND OTP TO SIGN UP'
-                                        : 'SEND OTP TO SIGN IN'),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            )
-                          else ...[
-                            FilledButton(
-                              onPressed: _isLoading ? null : _verifyOtp,
-                              style: FilledButton.styleFrom(
-                                backgroundColor: Colors.green.shade700,
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 14),
-                              ),
-                              child: Text(
-                                _isLoading
-                                    ? 'VERIFYING...'
-                                    : (_isSignUp
-                                        ? 'VERIFY & CREATE ACCOUNT'
-                                        : 'VERIFY & SIGN IN'),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: () {
-                                setState(() {
-                                  _otpSent = false;
-                                  _otpController.clear();
-                                  _error = null;
-                                });
-                              },
-                              child: const Text('Change Mobile Number'),
-                            ),
-                          ],
-                        ],
+                        ),
                       ),
                     ),
                   ),
