@@ -274,6 +274,17 @@ class _PassengerHomeScreenState extends State<PassengerHomeScreen> {
               },
             ),
           ),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              'Developed by Shubhadeep Ray',
+              style: TextStyle(
+                color: Colors.black45,
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
         ],
       ),
     );

@@ -218,6 +218,17 @@ class DriverDashboardScreen extends StatelessWidget {
                 liveLocation: liveLoc,
                 height: 320,
               ),
+              const SizedBox(height: 16),
+              const Center(
+                child: Text(
+                  'Developed by Shubhadeep Ray',
+                  style: TextStyle(
+                    color: Colors.black45,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
             ],
           );
         },
