@@ -19,6 +19,7 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   UserRole _role = UserRole.passenger;
   bool _isSignUp = false;
+  bool _isLoading = false;
   String _selectedBusId = 'bus_45b';
 
   final _nameController = TextEditingController();
@@ -34,10 +35,15 @@ class _AuthScreenState extends State<AuthScreen> {
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
     String? err;
     if (_isSignUp) {
-      err = widget.auth.signUp(
+      err = await widget.auth.signUp(
         name: _nameController.text,
         email: _emailController.text,
         password: _passwordController.text,
@@ -45,15 +51,18 @@ class _AuthScreenState extends State<AuthScreen> {
         assignedBusId: _selectedBusId,
       );
     } else {
-      err = widget.auth.login(
+      err = await widget.auth.login(
         email: _emailController.text,
         password: _passwordController.text,
         expectedRole: _role,
       );
     }
-    if (err != null) {
-      setState(() => _error = err);
-    }
+
+    if (!mounted) return;
+    setState(() {
+      _isLoading = false;
+      _error = err;
+    });
   }
 
   @override
@@ -192,17 +201,28 @@ class _AuthScreenState extends State<AuthScreen> {
                           ],
                           const SizedBox(height: 16),
                           FilledButton(
-                            onPressed: _submit,
+                            onPressed: _isLoading ? null : _submit,
                             style: FilledButton.styleFrom(
                               backgroundColor: _transitBlue,
                               padding: const EdgeInsets.symmetric(vertical: 14),
                             ),
-                            child: Text(
-                              _isSignUp
-                                  ? 'SIGN UP AS ${_role.label.toUpperCase()}'
-                                  : 'SIGN IN AS ${_role.label.toUpperCase()}',
-                              style: const TextStyle(fontWeight: FontWeight.bold),
-                            ),
+                            child: _isLoading
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Text(
+                                    _isSignUp
+                                        ? 'SIGN UP AS ${_role.label.toUpperCase()}'
+                                        : 'SIGN IN AS ${_role.label.toUpperCase()}',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
                           ),
                           const SizedBox(height: 10),
                           OutlinedButton.icon(

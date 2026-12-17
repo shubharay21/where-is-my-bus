@@ -4,8 +4,8 @@ import 'package:where_is_my_bus/src/state/auth_controller.dart';
 
 void main() {
   group('AuthController', () {
-    test('supports passenger and driver sign in and sign up', () {
-      final auth = AuthController();
+    test('supports passenger and driver sign in and sign up', () async {
+      final auth = AuthController(firebaseUrl: '');
       expect(auth.isLoggedIn, isFalse);
 
       auth.loginDemoPassenger();
@@ -17,7 +17,7 @@ void main() {
       expect(auth.currentUser?.assignedBusId, 'bus_45b');
 
       auth.logout();
-      final err = auth.signUp(
+      final err = await auth.signUp(
         name: 'New Driver',
         email: 'newdriver@bus.in',
         password: 'password',
