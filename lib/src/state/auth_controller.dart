@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/user_role.dart';
 import '../services/bus_location_service.dart';
 
-/// Dual-role Mobile + OTP authentication backed by Firebase RTDB `users/` node.
+/// Production-ready Mobile + OTP authentication requiring Sign Up before Sign In.
 class AuthController extends ChangeNotifier {
   AuthController({
     http.Client? httpClient,
@@ -19,20 +19,7 @@ class AuthController extends ChangeNotifier {
   final String _firebaseUrl;
   final math.Random _rng = math.Random();
 
-  final Map<String, AppUser> _users = {
-    '9876543210': const AppUser(
-      name: 'Shubhadeep (Passenger)',
-      phone: '9876543210',
-      role: UserRole.passenger,
-    ),
-    '9123456780': const AppUser(
-      name: 'Ramesh Kumar (Driver)',
-      phone: '9123456780',
-      role: UserRole.driver,
-      assignedBusId: 'bus_45b',
-    ),
-  };
-
+  final Map<String, AppUser> _users = {};
   final Map<String, String> _pendingOtps = {};
   String? _lastSentDemoOtp;
   AppUser? _currentUser;
@@ -40,16 +27,6 @@ class AuthController extends ChangeNotifier {
   AppUser? get currentUser => _currentUser;
   bool get isLoggedIn => _currentUser != null;
   String? get lastSentDemoOtp => _lastSentDemoOtp;
-
-  void loginDemoPassenger() {
-    _currentUser = _users['9876543210'];
-    notifyListeners();
-  }
-
-  void loginDemoDriver() {
-    _currentUser = _users['9123456780'];
-    notifyListeners();
-  }
 
   String _normalizePhone(String raw) {
     final digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
@@ -59,14 +36,36 @@ class AuthController extends ChangeNotifier {
     return digits;
   }
 
-  /// Generates and dispatches a 6-digit OTP for [rawPhone].
-  /// Returns null on success or a validation error message.
-  Future<String?> sendOtp(String rawPhone) async {
-    final phone = _normalizePhone(rawPhone);
-    if (phone.length != 10) {
-      return 'Enter a valid 10-digit mobile number';
-    }
+  Future<AppUser?> _fetchUser(String phone) async {
+    if (_users.containsKey(phone)) return _users[phone];
+    if (_firebaseUrl.isEmpty) return null;
 
+    try {
+      final uri = Uri.parse('$_firebaseUrl/users/$phone.json');
+      final res = await _client.get(uri).timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200 && res.body != 'null') {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        final roleName = data['role'] as String? ?? 'passenger';
+        final parsedRole = UserRole.values.firstWhere(
+          (r) => r.name == roleName,
+          orElse: () => UserRole.passenger,
+        );
+        final user = AppUser(
+          name: data['name'] as String? ?? 'User',
+          phone: phone,
+          role: parsedRole,
+          assignedBusId: data['assignedBusId'] as String?,
+        );
+        _users[phone] = user;
+        return user;
+      }
+    } catch (_) {
+      // Ignore network errors and fall back to local cache.
+    }
+    return null;
+  }
+
+  Future<void> _dispatchOtp(String phone) async {
     final otp = (100000 + _rng.nextInt(900000)).toString();
     _pendingOtps[phone] = otp;
     _lastSentDemoOtp = otp;
@@ -86,27 +85,88 @@ class AuthController extends ChangeNotifier {
             )
             .timeout(const Duration(seconds: 6));
       } catch (_) {
-        // Keep local OTP active even if offline.
+        // Keep OTP active locally if offline.
       }
     }
-
     notifyListeners();
-    return null;
   }
 
-  /// Verifies the 6-digit [otp] and signs in (or registers) the user in `users/`.
-  Future<String?> verifyOtpAndSignIn({
+  /// Sends OTP only if the user is already registered with [expectedRole].
+  Future<String?> sendOtpForSignIn({
     required String rawPhone,
-    required String otp,
-    required UserRole role,
-    String? name,
-    String? assignedBusId,
+    required UserRole expectedRole,
   }) async {
     final phone = _normalizePhone(rawPhone);
     if (phone.length != 10) {
       return 'Enter a valid 10-digit mobile number';
     }
 
+    final existing = await _fetchUser(phone);
+    if (existing == null) {
+      return 'Account not found. Please Sign Up first.';
+    }
+    if (existing.role != expectedRole) {
+      return 'This number is registered as ${existing.role.label}.';
+    }
+
+    await _dispatchOtp(phone);
+    return null;
+  }
+
+  /// Sends OTP for a new registration; rejects if already registered.
+  Future<String?> sendOtpForSignUp({
+    required String rawPhone,
+    required String name,
+  }) async {
+    if (name.trim().isEmpty) {
+      return 'Please enter your full name';
+    }
+    final phone = _normalizePhone(rawPhone);
+    if (phone.length != 10) {
+      return 'Enter a valid 10-digit mobile number';
+    }
+
+    final existing = await _fetchUser(phone);
+    if (existing != null) {
+      return 'Account already exists. Please Sign In instead.';
+    }
+
+    await _dispatchOtp(phone);
+    return null;
+  }
+
+  /// Verifies OTP for an existing registered user.
+  Future<String?> verifyOtpSignIn({
+    required String rawPhone,
+    required String otp,
+  }) async {
+    final phone = _normalizePhone(rawPhone);
+    final expected = _pendingOtps[phone];
+    if (expected == null || otp.trim() != expected) {
+      return 'Invalid OTP. Please check and try again.';
+    }
+
+    final user = await _fetchUser(phone);
+    if (user == null) {
+      return 'Account not found. Please Sign Up first.';
+    }
+
+    _pendingOtps.remove(phone);
+    _lastSentDemoOtp = null;
+    _currentUser = user;
+    notifyListeners();
+    return null;
+  }
+
+  /// Verifies OTP, registers the user in Firebase `users/`, and signs in.
+  Future<String?> verifyOtpSignUp({
+    required String rawPhone,
+    required String otp,
+    required String name,
+    required UserRole role,
+    String? assignedBusId,
+  }) async {
+    final phone = _normalizePhone(rawPhone);
     final expected = _pendingOtps[phone];
     if (expected == null || otp.trim() != expected) {
       return 'Invalid OTP. Please check and try again.';
@@ -115,40 +175,12 @@ class AuthController extends ChangeNotifier {
     _pendingOtps.remove(phone);
     _lastSentDemoOtp = null;
 
-    var existing = _users[phone];
-    if (existing == null && _firebaseUrl.isNotEmpty) {
-      try {
-        final uri = Uri.parse('$_firebaseUrl/users/$phone.json');
-        final res = await _client.get(uri).timeout(const Duration(seconds: 8));
-        if (res.statusCode == 200 && res.body != 'null') {
-          final data = jsonDecode(res.body) as Map<String, dynamic>;
-          final roleName = data['role'] as String? ?? role.name;
-          final parsedRole = UserRole.values.firstWhere(
-            (r) => r.name == roleName,
-            orElse: () => role,
-          );
-          existing = AppUser(
-            name: data['name'] as String? ?? 'User',
-            phone: phone,
-            role: parsedRole,
-            assignedBusId: data['assignedBusId'] as String?,
-          );
-        }
-      } catch (_) {
-        // Fallback to creating user locally.
-      }
-    }
-
-    final user = existing ??
-        AppUser(
-          name: (name?.trim().isNotEmpty ?? false)
-              ? name!.trim()
-              : (role == UserRole.driver ? 'Driver $phone' : 'User $phone'),
-          phone: phone,
-          role: role,
-          assignedBusId:
-              role == UserRole.driver ? (assignedBusId ?? 'bus_45b') : null,
-        );
+    final user = AppUser(
+      name: name.trim(),
+      phone: phone,
+      role: role,
+      assignedBusId: role == UserRole.driver ? (assignedBusId ?? 'bus_45b') : null,
+    );
 
     _users[phone] = user;
 
@@ -164,12 +196,12 @@ class AuthController extends ChangeNotifier {
                 'phone': '+91${user.phone}',
                 'role': user.role.name,
                 'assignedBusId': user.assignedBusId,
-                'lastLoginAt': DateTime.now().toIso8601String(),
+                'createdAt': DateTime.now().toIso8601String(),
               }),
             )
             .timeout(const Duration(seconds: 8));
       } catch (_) {
-        // Keep session active even if offline.
+        // Keep user active locally if offline.
       }
     }
 

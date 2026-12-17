@@ -4,31 +4,53 @@ import 'package:where_is_my_bus/src/state/auth_controller.dart';
 
 void main() {
   group('AuthController', () {
-    test('supports mobile OTP verification and demo sign in', () async {
+    test('rejects Sign In before Sign Up, then allows Sign Up and Sign In',
+        () async {
       final auth = AuthController(firebaseUrl: '');
       expect(auth.isLoggedIn, isFalse);
 
-      final sendErr = await auth.sendOtp('9988776655');
-      expect(sendErr, isNull);
-      final otp = auth.lastSentDemoOtp;
-      expect(otp, isNotNull);
-      expect(otp!.length, 6);
-
-      final verifyErr = await auth.verifyOtpAndSignIn(
+      // Sign In before Sign Up must fail
+      final preSignInErr = await auth.sendOtpForSignIn(
         rawPhone: '9988776655',
-        otp: otp,
-        role: UserRole.driver,
-        name: 'Suman Driver',
-        assignedBusId: 'bus_ac12',
+        expectedRole: UserRole.passenger,
       );
-      expect(verifyErr, isNull);
-      expect(auth.isLoggedIn, isTrue);
-      expect(auth.currentUser?.role, UserRole.driver);
-      expect(auth.currentUser?.assignedBusId, 'bus_ac12');
+      expect(preSignInErr, contains('Please Sign Up first'));
 
+      // Sign Up flow
+      final signUpOtpErr = await auth.sendOtpForSignUp(
+        rawPhone: '9988776655',
+        name: 'Shubhadeep',
+      );
+      expect(signUpOtpErr, isNull);
+      final signUpOtp = auth.lastSentDemoOtp!;
+
+      final verifyUpErr = await auth.verifyOtpSignUp(
+        rawPhone: '9988776655',
+        otp: signUpOtp,
+        name: 'Shubhadeep',
+        role: UserRole.passenger,
+      );
+      expect(verifyUpErr, isNull);
+      expect(auth.isLoggedIn, isTrue);
+      expect(auth.currentUser?.name, 'Shubhadeep');
+
+      // Logout and Sign In as registered user
       auth.logout();
-      auth.loginDemoPassenger();
-      expect(auth.currentUser?.role, UserRole.passenger);
+      expect(auth.isLoggedIn, isFalse);
+
+      final signInOtpErr = await auth.sendOtpForSignIn(
+        rawPhone: '9988776655',
+        expectedRole: UserRole.passenger,
+      );
+      expect(signInOtpErr, isNull);
+      final signInOtp = auth.lastSentDemoOtp!;
+
+      final verifyInErr = await auth.verifyOtpSignIn(
+        rawPhone: '9988776655',
+        otp: signInOtp,
+      );
+      expect(verifyInErr, isNull);
+      expect(auth.isLoggedIn, isTrue);
     });
   });
 }

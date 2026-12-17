@@ -6,7 +6,7 @@ import '../../state/routes_controller.dart';
 
 const Color _transitBlue = Color(0xFF1565C0);
 
-/// Dual-role Mobile + OTP Sign In screen for Passengers and Bus Drivers.
+/// Dual-role Mobile + OTP Sign In & Sign Up screen (requires Sign Up first).
 class AuthScreen extends StatefulWidget {
   const AuthScreen({
     super.key,
@@ -23,6 +23,7 @@ class AuthScreen extends StatefulWidget {
 
 class _AuthScreenState extends State<AuthScreen> {
   UserRole _role = UserRole.passenger;
+  bool _isSignUp = false;
   bool _otpSent = false;
   bool _isLoading = false;
   late String _selectedBusId;
@@ -51,7 +52,20 @@ class _AuthScreenState extends State<AuthScreen> {
       _isLoading = true;
       _error = null;
     });
-    final err = await widget.auth.sendOtp(_phoneController.text);
+
+    final String? err;
+    if (_isSignUp) {
+      err = await widget.auth.sendOtpForSignUp(
+        rawPhone: _phoneController.text,
+        name: _nameController.text,
+      );
+    } else {
+      err = await widget.auth.sendOtpForSignIn(
+        rawPhone: _phoneController.text,
+        expectedRole: _role,
+      );
+    }
+
     if (!mounted) return;
     setState(() {
       _isLoading = false;
@@ -68,17 +82,36 @@ class _AuthScreenState extends State<AuthScreen> {
       _isLoading = true;
       _error = null;
     });
-    final err = await widget.auth.verifyOtpAndSignIn(
-      rawPhone: _phoneController.text,
-      otp: _otpController.text,
-      role: _role,
-      name: _nameController.text,
-      assignedBusId: _selectedBusId,
-    );
+
+    final String? err;
+    if (_isSignUp) {
+      err = await widget.auth.verifyOtpSignUp(
+        rawPhone: _phoneController.text,
+        otp: _otpController.text,
+        name: _nameController.text,
+        role: _role,
+        assignedBusId: _selectedBusId,
+      );
+    } else {
+      err = await widget.auth.verifyOtpSignIn(
+        rawPhone: _phoneController.text,
+        otp: _otpController.text,
+      );
+    }
+
     if (!mounted) return;
     setState(() {
       _isLoading = false;
       _error = err;
+    });
+  }
+
+  void _switchMode(bool signUp) {
+    setState(() {
+      _isSignUp = signUp;
+      _otpSent = false;
+      _otpController.clear();
+      _error = null;
     });
   }
 
@@ -99,7 +132,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 children: [
                   const Icon(
                     Icons.directions_bus_filled,
-                    size: 58,
+                    size: 56,
                     color: Colors.amberAccent,
                   ),
                   const SizedBox(height: 8),
@@ -114,7 +147,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   ),
                   const SizedBox(height: 4),
                   const Text(
-                    'Mobile OTP Sign In • Real-Time Driver GPS',
+                    'Live Driver GPS • Real-Time Bus Tracking',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: Colors.white70, fontSize: 13),
                   ),
@@ -130,6 +163,37 @@ class _AuthScreenState extends State<AuthScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          // Sign In vs Sign Up mode tabs
+                          Row(
+                            children: [
+                              Expanded(
+                                child: FilledButton(
+                                  onPressed:
+                                      _isSignUp ? () => _switchMode(false) : null,
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: _transitBlue,
+                                    disabledBackgroundColor: _transitBlue,
+                                    disabledForegroundColor: Colors.white,
+                                  ),
+                                  child: const Text('Sign In'),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: FilledButton(
+                                  onPressed:
+                                      _isSignUp ? null : () => _switchMode(true),
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: _transitBlue,
+                                    disabledBackgroundColor: _transitBlue,
+                                    disabledForegroundColor: Colors.white,
+                                  ),
+                                  child: const Text('Sign Up'),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
                           SegmentedButton<UserRole>(
                             segments: const [
                               ButtonSegment(
@@ -144,24 +208,28 @@ class _AuthScreenState extends State<AuthScreen> {
                               ),
                             ],
                             selected: {_role},
-                            onSelectionChanged: (set) {
-                              setState(() {
-                                _role = set.first;
-                                _error = null;
-                              });
-                            },
+                            onSelectionChanged: _otpSent
+                                ? null
+                                : (set) {
+                                    setState(() {
+                                      _role = set.first;
+                                      _error = null;
+                                    });
+                                  },
                           ),
                           const SizedBox(height: 16),
-                          TextField(
-                            controller: _nameController,
-                            enabled: !_otpSent,
-                            decoration: const InputDecoration(
-                              labelText: 'Your Name (for new users)',
-                              prefixIcon: Icon(Icons.person_outline),
-                              border: OutlineInputBorder(),
+                          if (_isSignUp) ...[
+                            TextField(
+                              controller: _nameController,
+                              enabled: !_otpSent,
+                              decoration: const InputDecoration(
+                                labelText: 'Full Name',
+                                prefixIcon: Icon(Icons.person_outline),
+                                border: OutlineInputBorder(),
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 12),
+                            const SizedBox(height: 12),
+                          ],
                           TextField(
                             controller: _phoneController,
                             enabled: !_otpSent,
@@ -174,7 +242,7 @@ class _AuthScreenState extends State<AuthScreen> {
                               border: OutlineInputBorder(),
                             ),
                           ),
-                          if (_role == UserRole.driver) ...[
+                          if (_isSignUp && _role == UserRole.driver) ...[
                             const SizedBox(height: 12),
                             DropdownButtonFormField<String>(
                               initialValue: _selectedBusId,
@@ -208,7 +276,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
-                                  'Test OTP: ${widget.auth.lastSentDemoOtp}',
+                                  'OTP: ${widget.auth.lastSentDemoOtp}',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     color: Colors.green.shade800,
@@ -248,9 +316,14 @@ class _AuthScreenState extends State<AuthScreen> {
                                     const EdgeInsets.symmetric(vertical: 14),
                               ),
                               child: Text(
-                                _isLoading ? 'SENDING OTP...' : 'SEND OTP',
+                                _isLoading
+                                    ? 'SENDING OTP...'
+                                    : (_isSignUp
+                                        ? 'SEND OTP TO SIGN UP'
+                                        : 'SEND OTP TO SIGN IN'),
                                 style: const TextStyle(
-                                    fontWeight: FontWeight.bold),
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             )
                           else ...[
@@ -264,9 +337,12 @@ class _AuthScreenState extends State<AuthScreen> {
                               child: Text(
                                 _isLoading
                                     ? 'VERIFYING...'
-                                    : 'VERIFY OTP & SIGN IN',
+                                    : (_isSignUp
+                                        ? 'VERIFY & CREATE ACCOUNT'
+                                        : 'VERIFY & SIGN IN'),
                                 style: const TextStyle(
-                                    fontWeight: FontWeight.bold),
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
                             TextButton(
@@ -280,18 +356,6 @@ class _AuthScreenState extends State<AuthScreen> {
                               child: const Text('Change Mobile Number'),
                             ),
                           ],
-                          const SizedBox(height: 10),
-                          OutlinedButton.icon(
-                            onPressed: _role == UserRole.passenger
-                                ? widget.auth.loginDemoPassenger
-                                : widget.auth.loginDemoDriver,
-                            icon: const Icon(Icons.bolt),
-                            label: Text(
-                              _role == UserRole.passenger
-                                  ? 'DEMO PASSENGER SIGN IN'
-                                  : 'DEMO DRIVER SIGN IN',
-                            ),
-                          ),
                         ],
                       ),
                     ),
