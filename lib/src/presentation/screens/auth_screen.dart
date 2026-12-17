@@ -119,10 +119,35 @@ class _AuthScreenState extends State<AuthScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(
-                    Icons.directions_bus_filled,
-                    size: 56,
-                    color: Colors.amberAccent,
+                  Center(
+                    child: Container(
+                      width: 82,
+                      height: 82,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.4),
+                          width: 2,
+                        ),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Colors.black26,
+                            blurRadius: 12,
+                            offset: Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Image.asset(
+                        'assets/images/bus_logo.png',
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => const Icon(
+                          Icons.directions_bus_filled,
+                          size: 56,
+                          color: Colors.amberAccent,
+                        ),
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 8),
                   const Text(
@@ -235,9 +260,10 @@ class _AuthScreenState extends State<AuthScreen> {
                             TextField(
                               controller: _busNumberController,
                               enabled: !_otpSent,
-                              textCapitalization: TextCapitalization.characters,
+                              textCapitalization: TextCapitalization.words,
                               decoration: const InputDecoration(
-                                labelText: 'Bus Number (e.g. KB-16, 45B)',
+                                labelText:
+                                    'Bus Route (e.g. Newtown-Kolkata Station)',
                                 prefixIcon: Icon(Icons.directions_bus),
                                 border: OutlineInputBorder(),
                               ),

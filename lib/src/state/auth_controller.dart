@@ -165,13 +165,13 @@ class AuthController extends ChangeNotifier {
     }
 
     if (role == UserRole.driver) {
-      final normalizedBus = (busNumber ?? '').trim().toUpperCase();
+      final normalizedBus = (busNumber ?? '').trim();
       if (normalizedBus.isEmpty) {
-        return 'Enter your Bus Number (e.g. KB-16 or 45B)';
+        return 'Enter your Bus Route (e.g. Newtown-Kolkata Station)';
       }
       final busId = busIdFromNumber(normalizedBus);
       if (await _isBusTaken(busId)) {
-        return 'Bus $normalizedBus is already assigned to another driver.';
+        return 'Route "$normalizedBus" is already assigned to another driver.';
       }
     }
 
@@ -220,7 +220,7 @@ class AuthController extends ChangeNotifier {
     _lastSentDemoOtp = null;
 
     final normalizedBus = role == UserRole.driver
-        ? (busNumber ?? '').trim().toUpperCase()
+        ? (busNumber ?? '').trim()
         : null;
     final busId = normalizedBus != null && normalizedBus.isNotEmpty
         ? busIdFromNumber(normalizedBus)

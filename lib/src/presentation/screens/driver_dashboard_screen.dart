@@ -73,17 +73,14 @@ class DriverDashboardScreen extends StatelessWidget {
                       borderRadius: BorderRadius.circular(10),
                     ),
                     alignment: Alignment.center,
-                    child: Text(
-                      busNumber,
-                      style: const TextStyle(
-                        color: _driverDarkBlue,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                      ),
+                    child: const Icon(
+                      Icons.directions_bus,
+                      color: _driverDarkBlue,
+                      size: 26,
                     ),
                   ),
                   title: const Text(
-                    'Assigned Bus (Locked)',
+                    'Assigned Route (Locked)',
                     style: TextStyle(
                       fontSize: 12,
                       color: Colors.black54,
@@ -91,9 +88,11 @@ class DriverDashboardScreen extends StatelessWidget {
                     ),
                   ),
                   subtitle: Text(
-                    'Bus $busNumber',
+                    busNumber,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 16,
+                      fontSize: 15,
                       fontWeight: FontWeight.bold,
                       color: Colors.black87,
                     ),

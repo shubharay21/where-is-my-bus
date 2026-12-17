@@ -182,24 +182,23 @@ class _PassengerHomeScreenState extends State<PassengerHomeScreen> {
                             );
                           },
                           leading: Container(
-                            width: 54,
-                            height: 54,
+                            width: 50,
+                            height: 50,
                             decoration: BoxDecoration(
                               color: _transitBlue.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(10),
                             ),
                             alignment: Alignment.center,
-                            child: Text(
-                              bus.busNumber,
-                              style: const TextStyle(
-                                color: _transitBlue,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15,
-                              ),
+                            child: const Icon(
+                              Icons.directions_bus,
+                              color: _transitBlue,
+                              size: 28,
                             ),
                           ),
                           title: Text(
-                            'Bus ${bus.busNumber} • ${bus.driverName}',
+                            '${bus.busNumber} • ${bus.driverName}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 14,
