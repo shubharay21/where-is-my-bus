@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../models/bus_models.dart';
 import '../../services/bus_location_service.dart';
+import '../../services/famous_locations_service.dart';
 import '../../state/auth_controller.dart';
 import 'bus_live_status_screen.dart';
 
@@ -186,6 +187,15 @@ class _PassengerHomeScreenState extends State<PassengerHomeScreen> {
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {
                       final bus = buses[index];
+                      final nearby = FamousLocationsService.findNearby(
+                        latitude: bus.latitude,
+                        longitude: bus.longitude,
+                        radiusKm: 8.0,
+                        limit: 1,
+                      );
+                      final subtitleText = nearby.isNotEmpty
+                          ? 'Near ${nearby.first.location.name} (${nearby.first.distanceKm.toStringAsFixed(1)} km)'
+                          : '${bus.latitude.toStringAsFixed(4)}, ${bus.longitude.toStringAsFixed(4)}';
                       return Card(
                         color: Colors.white,
                         elevation: 0.5,
@@ -254,9 +264,7 @@ class _PassengerHomeScreenState extends State<PassengerHomeScreen> {
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
-                                    '${bus.latitude.toStringAsFixed(4)}, '
-                                    '${bus.longitude.toStringAsFixed(4)} • '
-                                    '${bus.speedKmh.toStringAsFixed(0)} km/h',
+                                    '$subtitleText • ${bus.speedKmh.toStringAsFixed(0)} km/h',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(fontSize: 12),

@@ -3,18 +3,23 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/bus_models.dart';
+import '../../services/famous_locations_service.dart';
 
-/// Interactive OpenStreetMap showing the Bus Driver's real-time current location.
+/// Interactive OpenStreetMap showing the Bus Driver's GPS and nearby famous places.
 class LiveBusMap extends StatefulWidget {
   const LiveBusMap({
     super.key,
     required this.busNumber,
     required this.liveLocation,
+    this.nearbyLandmarks = const [],
+    this.focusLandmark,
     this.height = 300,
   });
 
   final String busNumber;
   final BusLiveLocation? liveLocation;
+  final List<NearbyFamousLocation> nearbyLandmarks;
+  final FamousLocation? focusLandmark;
   final double height;
 
   @override
@@ -37,6 +42,18 @@ class _LiveBusMapState extends State<LiveBusMap> {
   @override
   void didUpdateWidget(covariant LiveBusMap oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.focusLandmark != null &&
+        widget.focusLandmark != oldWidget.focusLandmark) {
+      _mapController.move(
+        LatLng(
+          widget.focusLandmark!.latitude,
+          widget.focusLandmark!.longitude,
+        ),
+        15.0,
+      );
+      return;
+    }
+
     if (widget.liveLocation != null &&
         (oldWidget.liveLocation?.latitude != widget.liveLocation!.latitude ||
             oldWidget.liveLocation?.longitude !=
@@ -68,19 +85,75 @@ class _LiveBusMapState extends State<LiveBusMap> {
             mapController: _mapController,
             options: MapOptions(
               initialCenter: busPos,
-              initialZoom: 14.5,
+              initialZoom: 13.8,
             ),
             children: [
               TileLayer(
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                 userAgentPackageName: 'com.example.where_is_my_bus',
               ),
-              if (widget.liveLocation != null)
-                MarkerLayer(
-                  markers: [
+              MarkerLayer(
+                markers: [
+                  // Highlighted nearby famous location markers
+                  ...widget.nearbyLandmarks.map((item) {
+                    final place = item.location;
+                    return Marker(
+                      point: LatLng(place.latitude, place.longitude),
+                      width: 140,
+                      height: 48,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.amber.shade700,
+                              borderRadius: BorderRadius.circular(8),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Colors.black26,
+                                  blurRadius: 4,
+                                ),
+                              ],
+                            ),
+                            child: Text(
+                              '★ ${place.name}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Container(
+                            width: 18,
+                            height: 18,
+                            decoration: BoxDecoration(
+                              color: Colors.amber.shade600,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white, width: 2),
+                            ),
+                            child: const Icon(
+                              Icons.star,
+                              size: 10,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                  // Live Bus Driver marker
+                  if (widget.liveLocation != null)
                     Marker(
                       point: busPos,
-                      width: 64,
+                      width: 96,
                       height: 64,
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -98,6 +171,8 @@ class _LiveBusMapState extends State<LiveBusMap> {
                             ),
                             child: Text(
                               widget.busNumber,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 10,
@@ -132,8 +207,8 @@ class _LiveBusMapState extends State<LiveBusMap> {
                         ],
                       ),
                     ),
-                  ],
-                ),
+                ],
+              ),
             ],
           ),
           Positioned(
