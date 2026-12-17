@@ -58,6 +58,8 @@ class _AuthScreenState extends State<AuthScreen> {
       err = await widget.auth.sendOtpForSignUp(
         rawPhone: _phoneController.text,
         name: _nameController.text,
+        role: _role,
+        assignedBusId: _selectedBusId,
       );
     } else {
       err = await widget.auth.sendOtpForSignIn(

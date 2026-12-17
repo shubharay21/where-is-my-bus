@@ -113,10 +113,31 @@ class AuthController extends ChangeNotifier {
     return null;
   }
 
-  /// Sends OTP for a new registration; rejects if already registered.
+  Future<bool> _isRouteTaken(String busId) async {
+    final takenLocally = _users.values.any(
+      (u) => u.role == UserRole.driver && u.assignedBusId == busId,
+    );
+    if (takenLocally) return true;
+    if (_firebaseUrl.isEmpty) return false;
+
+    try {
+      final uri = Uri.parse('$_firebaseUrl/route_drivers/$busId.json');
+      final res = await _client.get(uri).timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200 && res.body != 'null') {
+        return true;
+      }
+    } catch (_) {
+      // Ignore network errors and rely on local check.
+    }
+    return false;
+  }
+
+  /// Sends OTP for a new registration; rejects if already registered or route taken.
   Future<String?> sendOtpForSignUp({
     required String rawPhone,
     required String name,
+    UserRole role = UserRole.passenger,
+    String? assignedBusId,
   }) async {
     if (name.trim().isEmpty) {
       return 'Please enter your full name';
@@ -129,6 +150,13 @@ class AuthController extends ChangeNotifier {
     final existing = await _fetchUser(phone);
     if (existing != null) {
       return 'Account already exists. Please Sign In instead.';
+    }
+
+    if (role == UserRole.driver) {
+      final busId = assignedBusId ?? 'bus_45b';
+      if (await _isRouteTaken(busId)) {
+        return 'This route is already assigned to another driver.';
+      }
     }
 
     await _dispatchOtp(phone);
@@ -200,6 +228,22 @@ class AuthController extends ChangeNotifier {
               }),
             )
             .timeout(const Duration(seconds: 8));
+
+        if (user.role == UserRole.driver && user.assignedBusId != null) {
+          final routeDriverUri =
+              Uri.parse('$_firebaseUrl/route_drivers/${user.assignedBusId}.json');
+          await _client
+              .put(
+                routeDriverUri,
+                headers: {'Content-Type': 'application/json'},
+                body: jsonEncode({
+                  'driverPhone': '+91${user.phone}',
+                  'driverName': user.name,
+                  'assignedAt': DateTime.now().toIso8601String(),
+                }),
+              )
+              .timeout(const Duration(seconds: 6));
+        }
       } catch (_) {
         // Keep user active locally if offline.
       }

@@ -1,15 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../models/bus_models.dart';
 import '../../services/bus_location_service.dart';
 import '../../state/auth_controller.dart';
 import '../../state/routes_controller.dart';
 import '../widgets/live_route_map.dart';
-import 'add_route_screen.dart';
 
 const Color _driverDarkBlue = Color(0xFF0D47A1);
 
-/// Driver console for broadcasting GPS and creating new bus routes.
+/// Driver console locked to the driver's single assigned bus route.
 class DriverDashboardScreen extends StatefulWidget {
   const DriverDashboardScreen({
     super.key,
@@ -27,36 +25,17 @@ class DriverDashboardScreen extends StatefulWidget {
 }
 
 class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
-  late String _selectedBusId;
-
   @override
   void initState() {
     super.initState();
-    _selectedBusId = widget.auth.currentUser?.assignedBusId ??
-        widget.routesController.routes.first.busId;
     widget.routesController.syncFromFirebase();
-  }
-
-  Future<void> _openAddRoute() async {
-    final created = await Navigator.of(context).push<BusRoute>(
-      MaterialPageRoute<BusRoute>(
-        builder: (_) =>
-            AddRouteScreen(routesController: widget.routesController),
-      ),
-    );
-    if (created != null && mounted) {
-      setState(() => _selectedBusId = created.busId);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Route ${created.busNumber} published live!'),
-        ),
-      );
-    }
   }
 
   @override
   Widget build(BuildContext context) {
     final user = widget.auth.currentUser;
+    final assignedBusId = user?.assignedBusId ??
+        widget.routesController.routes.first.busId;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF1F5F9),
@@ -78,11 +57,6 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Add New Route',
-            onPressed: _openAddRoute,
-            icon: const Icon(Icons.add_road),
-          ),
-          IconButton(
             tooltip: 'Logout',
             onPressed: () async {
               await widget.locationService.stopBroadcast();
@@ -98,61 +72,54 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
           widget.routesController,
         ]),
         builder: (context, _) {
-          final routes = widget.routesController.routes;
-          final route = widget.routesController.byId(_selectedBusId);
+          final route = widget.routesController.byId(assignedBusId);
           final isLive = widget.locationService.isBroadcasting;
           final liveLoc = widget.locationService.locationFor(route.busId);
 
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              // Locked Single Assigned Route Card
               Card(
                 color: Colors.white,
                 elevation: 0.5,
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Select Assigned Bus Route',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                            ),
-                          ),
-                          TextButton.icon(
-                            onPressed: isLive ? null : _openAddRoute,
-                            icon: const Icon(Icons.add, size: 18),
-                            label: const Text('New Route'),
-                          ),
-                        ],
+                child: ListTile(
+                  leading: Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: _driverDarkBlue.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      route.busNumber,
+                      style: const TextStyle(
+                        color: _driverDarkBlue,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
                       ),
-                      const SizedBox(height: 6),
-                      DropdownButtonFormField<String>(
-                        initialValue: route.busId,
-                        decoration: const InputDecoration(
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                        items: routes.map((r) {
-                          return DropdownMenuItem(
-                            value: r.busId,
-                            child: Text('${r.busNumber} • ${r.routeName}'),
-                          );
-                        }).toList(),
-                        onChanged: isLive
-                            ? null
-                            : (val) {
-                                if (val != null) {
-                                  setState(() => _selectedBusId = val);
-                                }
-                              },
-                      ),
-                    ],
+                    ),
+                  ),
+                  title: const Text(
+                    'Assigned Route (Locked)',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.black54,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: Text(
+                    route.routeName,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black87,
+                    ),
+                  ),
+                  trailing: const Icon(
+                    Icons.lock_outline,
+                    color: _driverDarkBlue,
                   ),
                 ),
               ),

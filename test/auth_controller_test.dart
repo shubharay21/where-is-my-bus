@@ -52,5 +52,34 @@ void main() {
       expect(verifyInErr, isNull);
       expect(auth.isLoggedIn, isTrue);
     });
+
+    test('prevents two drivers from claiming the same bus route', () async {
+      final auth = AuthController(firebaseUrl: '');
+
+      // Driver 1 signs up for bus_45b
+      await auth.sendOtpForSignUp(
+        rawPhone: '9111111111',
+        name: 'Driver One',
+        role: UserRole.driver,
+        assignedBusId: 'bus_45b',
+      );
+      await auth.verifyOtpSignUp(
+        rawPhone: '9111111111',
+        otp: auth.lastSentDemoOtp!,
+        name: 'Driver One',
+        role: UserRole.driver,
+        assignedBusId: 'bus_45b',
+      );
+      auth.logout();
+
+      // Driver 2 tries to sign up for the same bus_45b -> rejected
+      final err = await auth.sendOtpForSignUp(
+        rawPhone: '9222222222',
+        name: 'Driver Two',
+        role: UserRole.driver,
+        assignedBusId: 'bus_45b',
+      );
+      expect(err, contains('already assigned to another driver'));
+    });
   });
 }
