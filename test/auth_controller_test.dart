@@ -47,31 +47,46 @@ void main() {
       expect(auth.isLoggedIn, isTrue);
     });
 
-    test('prevents two drivers from claiming the same bus number', () async {
+    test('allows multiple drivers on the same route with unique live bus IDs',
+        () async {
       final auth = AuthController(firebaseUrl: '');
 
+      // Driver 1 signs up for Newtown-Kolkata Station
       await auth.sendOtpForSignUp(
         rawPhone: '9111111111',
-        name: 'Driver One',
+        name: 'Sanjoy',
         role: UserRole.driver,
-        busNumber: 'KB-16',
+        busNumber: 'Newtown-Kolkata Station',
       );
       await auth.verifyOtpSignUp(
         rawPhone: '9111111111',
         otp: auth.lastSentDemoOtp!,
-        name: 'Driver One',
+        name: 'Sanjoy',
         role: UserRole.driver,
-        busNumber: 'KB-16',
+        busNumber: 'Newtown-Kolkata Station',
       );
+      final busId1 = auth.currentUser?.assignedBusId;
+      expect(auth.currentUser?.assignedBusNumber, 'Newtown-Kolkata Station');
       auth.logout();
 
+      // Driver 2 also signs up for Newtown-Kolkata Station -> allowed with unique busId
       final err = await auth.sendOtpForSignUp(
         rawPhone: '9222222222',
-        name: 'Driver Two',
+        name: 'Ramesh',
         role: UserRole.driver,
-        busNumber: 'KB-16',
+        busNumber: 'Newtown-Kolkata Station',
       );
-      expect(err, contains('already assigned to another driver'));
+      expect(err, isNull);
+      await auth.verifyOtpSignUp(
+        rawPhone: '9222222222',
+        otp: auth.lastSentDemoOtp!,
+        name: 'Ramesh',
+        role: UserRole.driver,
+        busNumber: 'Newtown-Kolkata Station',
+      );
+      final busId2 = auth.currentUser?.assignedBusId;
+      expect(auth.currentUser?.assignedBusNumber, 'Newtown-Kolkata Station');
+      expect(busId2, isNot(equals(busId1)));
     });
   });
 }

@@ -125,26 +125,7 @@ class AuthController extends ChangeNotifier {
     return null;
   }
 
-  Future<bool> _isBusTaken(String busId) async {
-    final takenLocally = _users.values.any(
-      (u) => u.role == UserRole.driver && u.assignedBusId == busId,
-    );
-    if (takenLocally) return true;
-    if (_firebaseUrl.isEmpty) return false;
-
-    try {
-      final uri = Uri.parse('$_firebaseUrl/route_drivers/$busId.json');
-      final res = await _client.get(uri).timeout(const Duration(seconds: 6));
-      if (res.statusCode == 200 && res.body != 'null') {
-        return true;
-      }
-    } catch (_) {
-      // Rely on local check when offline.
-    }
-    return false;
-  }
-
-  /// Sends OTP for a new registration; rejects if already registered or bus taken.
+  /// Sends OTP for a new registration; allows multiple drivers on the same route.
   Future<String?> sendOtpForSignUp({
     required String rawPhone,
     required String name,
@@ -164,15 +145,8 @@ class AuthController extends ChangeNotifier {
       return 'Account already exists. Please Sign In instead.';
     }
 
-    if (role == UserRole.driver) {
-      final normalizedBus = (busNumber ?? '').trim();
-      if (normalizedBus.isEmpty) {
-        return 'Enter your Bus Route (e.g. Newtown-Kolkata Station)';
-      }
-      final busId = busIdFromNumber(normalizedBus);
-      if (await _isBusTaken(busId)) {
-        return 'Route "$normalizedBus" is already assigned to another driver.';
-      }
+    if (role == UserRole.driver && (busNumber ?? '').trim().isEmpty) {
+      return 'Enter your Bus Route (e.g. Newtown-Kolkata Station)';
     }
 
     await _dispatchOtp(phone);
@@ -222,9 +196,12 @@ class AuthController extends ChangeNotifier {
     final normalizedBus = role == UserRole.driver
         ? (busNumber ?? '').trim()
         : null;
-    final busId = normalizedBus != null && normalizedBus.isNotEmpty
+    final routeSlug = normalizedBus != null && normalizedBus.isNotEmpty
         ? busIdFromNumber(normalizedBus)
         : null;
+    // Key each driver's live bus stream uniquely so multiple drivers on the same
+    // route do not overwrite each other's GPS in Firebase `buses/`.
+    final busId = routeSlug != null ? '${routeSlug}__$phone' : null;
 
     final user = AppUser(
       name: name.trim(),
@@ -254,9 +231,9 @@ class AuthController extends ChangeNotifier {
             )
             .timeout(const Duration(seconds: 8));
 
-        if (user.role == UserRole.driver && user.assignedBusId != null) {
-          final routeDriverUri = Uri.parse(
-              '$_firebaseUrl/route_drivers/${user.assignedBusId}.json');
+        if (user.role == UserRole.driver && routeSlug != null) {
+          final routeDriverUri =
+              Uri.parse('$_firebaseUrl/route_drivers/$routeSlug/$phone.json');
           await _client
               .put(
                 routeDriverUri,
@@ -264,7 +241,8 @@ class AuthController extends ChangeNotifier {
                 body: jsonEncode({
                   'driverPhone': '+91${user.phone}',
                   'driverName': user.name,
-                  'busNumber': user.assignedBusNumber,
+                  'busRoute': user.assignedBusNumber,
+                  'busId': user.assignedBusId,
                   'assignedAt': DateTime.now().toIso8601String(),
                 }),
               )
